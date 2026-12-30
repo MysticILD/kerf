@@ -23,29 +23,25 @@ export { KIND };
 
 // How a block is made. p and n are in the block's own space, N and V in the world.
 const SURFACE = /* glsl */ `
-  float tri(vec2 p, float w, float top, float low) {
-    // a wedge with its wide side up, as distance
+  // A wide flat arrow: straight along the side the blade comes in, short upright ends, a shallow point.
+  float arrow(vec2 p) {
+    const float W = 0.142, TOP = 0.143, END = 0.115, TIP = 0.056;
     p.x = abs(p.x);
-    vec2 a = vec2(0.0, low), b = vec2(w, top);
-    vec2 e = b - a, v = p - a;
-    float side = (v.x * e.y - v.y * e.x) / length(e);
-    float inside = max(side, p.y - top);
-    vec2 c = v - e * clamp(dot(v, e) / dot(e, e), 0.0, 1.0);
-    vec2 d = p - vec2(min(p.x, w), top);
-    return inside < 0.0 ? inside : min(length(c), length(d));
+    vec2 q = p - vec2(W, TOP);
+    float box = min(max(q.x, q.y), 0.0) + length(max(q, 0.0));
+    return max(box, dot(p - vec2(0.0, TIP), normalize(vec2(END - TIP, -W)))) - 0.003;
   }
   float rbox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 
   // Distance to the bright mark, and to the edge of the sunken face it lies in.
   vec2 marks(vec2 p, float kind) {
-    if (kind > 2.5) return vec2(rbox(p, vec2(0.05, 0.008), 0.008), rbox(p, vec2(0.16, 0.033), 0.02));
+    if (kind > 2.5) return vec2(rbox(p, vec2(0.075, 0.011), 0.011), rbox(p, vec2(0.16, 0.033), 0.02));
     vec2 c = kind > 1.5 ? vec2(0.0, ${(BLOCK * HEAD.up).toFixed(4)}) : vec2(0.0);
     vec2 h = vec2(0.188, kind > 1.5 ? ${(0.188 - (BLOCK * (1 - HEAD.h)) / 2).toFixed(4)} : 0.188);
     float face = rbox(p - c, h, 0.034);
-    if (kind > 0.5 && kind < 1.5) return vec2(length(p) - 0.05, face);
-    // The wedge shows where the blade goes in and points the way it runs.
-    // It is already split down the middle, where the blade should go.
-    return vec2(max(tri(p, 0.092, 0.142, kind > 1.5 ? 0.066 : 0.05) - 0.011, 0.006 - abs(p.x)), face);
+    if (kind > 0.5 && kind < 1.5) return vec2(length(p) - 0.068, face);
+    // It lies by the side where the blade goes in and points the way it runs.
+    return vec2(arrow(p), face);
   }
 `;
 // Thick clear glass in the block's colour. The eye's ray is bent where it goes in and followed to where
@@ -84,8 +80,9 @@ const GLASS = /* glsl */ `
     float gone = 0.0; vec3 mark = vec3(0.0);
     float a = fwidth(p.x) + fwidth(p.y) + 0.0006;
     // Far off the mark is a little larger, so that it can be read early, and settles to its size on the way in.
-    float grow = 1.0 + 0.4 * smoothstep(4.0, 13.0, distance(w, cameraPosition));
-    vec2 pin = vec2(0.0, kind < 0.5 || (kind > 1.5 && kind < 2.5) ? 0.11 : 0.0);
+    vec2 grow = 1.0 + vec2(0.15, 0.4) * smoothstep(4.0, 13.0, distance(w, cameraPosition));
+    vec2 pin = vec2(0.0, kind < 0.5 || (kind > 1.5 && kind < 2.5) ? 0.143 : 0.0);
+    if (pin.y == 0.0) grow = grow.yy;
     #ifdef PLAIN
     const int PLATES = 1; // in the floor it is only a dim picture
     #else
@@ -96,11 +93,11 @@ const GLASS = /* glsl */ `
       float s = (z - p.z) / (d.z + (d.z < 0.0 ? -0.00001 : 0.00001));
       if (s < 0.0 || s > t) continue;
       vec2 at = (p + d * s).xy;
-      float dist = marks(pin + (at - pin) / grow, kind).x * grow;
+      float dist = marks(pin + (at - pin) / grow, kind).x * grow.x;
       float on = smoothstep(a * 0.6, -a * 0.6, dist) * (1.0 - gone);
       bool front = i == 0 && d.z < 0.0 || i == 3 && d.z > 0.0;
       mark += on * (front ? vec3(3.6) + hue * 0.2 : hue * 1.5 + 0.35);
-      if (i == 0) c += col * 0.55 * exp(-max(dist, 0.0) * 26.0) * keep;
+      if (i == 0) c += col * (0.9 * exp(-max(dist, 0.0) * 55.0) + 0.55 * exp(-max(dist, 0.0) * 14.0)); // its light falls into the glass around it
       gone += on;
     }
     c = c * (1.0 - gone) + mark;
@@ -119,7 +116,7 @@ const GLASS = /* glsl */ `
 const halves = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, HEAD.h / 2, 0.5], [0.43, 0.105, 0.43]].map((v) => new THREE.Vector3(...v).multiplyScalar(BLOCK));
 export const GLASS_UNIFORMS = { ...U, half3: { value: halves } };
 export const surfaceCode = (look) => `
-  #define THROUGH ${look === 'hall' ? '3.6' : '1.1'} // the sky over the pier is far brighter than the quarry
+  #define THROUGH ${look === 'hall' ? '2.0' : '0.8'} // the sky over the pier is far brighter than the quarry
   ${COMMON}${ENV[look]}${SURFACE}${GLASS}`;
 
 const VERT = /* glsl */ `
