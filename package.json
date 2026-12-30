@@ -10,6 +10,8 @@
     "test": "node --test test/"
   },
   "dependencies": {
+    "@fontsource/sofia-sans": "^6.0.1",
+    "@fontsource/sofia-sans-extra-condensed": "^6.0.1",
     "fflate": "^0.8.4",
     "three": "^0.188.0"
   },

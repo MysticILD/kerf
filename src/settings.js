@@ -1,0 +1,23 @@
+const KEY = 'kerf.settings';
+export const DEFAULTS = {
+  music: 0.8, hits: 0.7, audioOffset: 0, hitTiming: 'auto',
+  angle: 20, toeIn: 7, reach: 6, buzz: 1,
+  height: 0, rate: 90, sharp: 1, arena: 'moving',
+  noFail: false, mirror: false,
+};
+export const settings = { ...DEFAULTS };
+try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* fresh start */ }
+export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window */ } };
+
+const BEST = 'kerf.best';
+let best = {};
+try { best = JSON.parse(localStorage.getItem(BEST) || '{}'); } catch { /* none yet */ }
+export const bestOf = (song, d) => best[`${song.hash}/${d.mode}/${d.name}`];
+export function record(song, d, r) {
+  const k = `${song.hash}/${d.mode}/${d.name}`;
+  const old = best[k];
+  if (old && old.score >= r.score) return false;
+  best[k] = { score: r.score, percent: r.percent, rank: r.rank, full: r.full };
+  try { localStorage.setItem(BEST, JSON.stringify(best)); } catch { /* private window */ }
+  return true;
+}

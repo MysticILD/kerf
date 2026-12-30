@@ -246,6 +246,25 @@ function readV4(raw, lightshow) {
   return out;
 }
 
+// Swaps left and right, for left-handed players.
+function mirror(src) {
+  const DIR = [0, 1, 3, 2, 5, 4, 7, 6, 8];
+  const lane = (x) => (Math.abs(x) >= 1000 ? 5000 - x : 3 - x);
+  const dir = (d) => (d >= 1000 ? 1000 + ((360 - (d - 1000)) % 360) : DIR[d] ?? d);
+  for (const n of [...src.notes, ...src.bombs, ...src.arcs, ...src.chains]) {
+    n.x = lane(n.x);
+    if (n.c !== undefined) n.c = 1 - n.c;
+    if (n.d !== undefined) n.d = dir(n.d);
+    if (n.a) n.a = -n.a;
+    if (n.tx !== undefined) n.tx = lane(n.tx);
+    if (n.td !== undefined) n.td = dir(n.td);
+    if (n.mid) n.mid = 3 - n.mid;
+    if (n.r) n.r = -n.r;
+  }
+  for (const w of src.walls) { w.x = 4 - w.x - w.w; if (w.r) w.r = -w.r; }
+  for (const e of src.turns) e.r = -e.r;
+}
+
 const EPS = 0.001;
 const DIR_VEC = (deg) => [Math.sin((deg * Math.PI) / 180), -Math.cos((deg * Math.PI) / 180)];
 
@@ -278,6 +297,7 @@ export function buildChart(raw, info, extra = {}) {
   const ver = raw.version || raw._version || '2.0.0';
   const major = parseInt(ver, 10);
   const src = major >= 4 ? readV4(raw, extra.lightshow) : major === 3 || raw.colorNotes ? readV3(raw) : readV2(raw);
+  if (extra.mirror) mirror(src);
   const segs = major >= 4 && extra.audioData
     ? tempoFromAudioData(extra.audioData, info.bpm)
     : tempoFromEvents(info.bpm, src.tempo);
