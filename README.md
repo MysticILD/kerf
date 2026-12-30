@@ -49,7 +49,7 @@ Chart versions 2, 3 and 4 load: Standard, One Saber, No Arrows, 90, 360, Lawless
     node test/sync.mjs 0.15 0.05  # hit sounds with a slow speaker and early swings
     node test/frames.mjs Bad 0 x 86   # what the player sees at a given second
 
-The tests other than `npm test` need SimSaber and bsmap checked out next to the project for their recordings and example charts.
+The tests need SimSaber and bsmap checked out for their recordings and example charts. Their paths are at the top of each test file.
 
 ## Thanks
 
