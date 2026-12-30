@@ -1,0 +1,22 @@
+{
+  "name": "kerf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A saber rhythm game for the Quest browser that plays charts from Beat Saver",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@sparticuz/chromium": "^158.0.1",
+    "esbuild": "^0.28.2",
+    "iwer": "^2.10.0",
+    "puppeteer-core": "^26.3.0"
+  }
+}
