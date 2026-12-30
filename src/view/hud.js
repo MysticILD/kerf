@@ -156,7 +156,7 @@ export class Hud {
       const out = 1 - (1 - k) ** 4;
       // They leave to the side, so that the lanes stay clear for what comes next.
       const x = p.x + (Math.sign(p.x || 1) * (1.45 + Math.abs(p.x) * 0.9) - p.x) * out;
-      const y = p.y + (0.62 - p.y) * out * 0.8;
+      const y = p.y + (0.3 - p.y) * out * 0.85;
       g.text(p.parts, x, y, -1.6 - 6.2 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
     }
     const L = 0.42;

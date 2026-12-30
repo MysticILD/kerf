@@ -73,7 +73,17 @@ export class App {
     this.bindPage(canvas);
     this.resize();
     window.addEventListener('resize', () => this.resize());
-    this.renderer.setAnimationLoop((time, frame) => this.frame(time, frame));
+    // One bad frame must not stop the picture for good: inside a headset that looks like a crash.
+    this.broken = 0;
+    this.renderer.setAnimationLoop((time, frame) => {
+      try {
+        this.frame(time, frame);
+        this.broken = 0;
+      } catch (e) {
+        if (!this.broken++) console.error(e);
+        if (this.broken === 20 && this.game) { this.leave(); this.message = 'That chart broke the game. Try another one.'; this.panel.refresh(); }
+      }
+    });
     this.fetchList();
   }
 

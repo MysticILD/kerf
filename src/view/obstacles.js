@@ -99,7 +99,7 @@ export class Arcs {
         void main() {
           vec3 c = vHand < 0.5 ? colA : colB;
           float ends = smoothstep(0.0, 0.06, vU.y) * smoothstep(1.0, 0.94, vU.y);
-          gl_FragColor = vec4(c * ends * vNear * (0.45 + 0.55 * vHeld), 1.0);
+          gl_FragColor = vec4(c * ends * vNear * (0.26 + 0.6 * vHeld), 1.0);
           #include <colorspace_fragment>
         }`,
     });
