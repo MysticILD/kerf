@@ -58,7 +58,9 @@ static void direct(V p, V n, float w, float *acc, uint64_t *s, int bounce) {
     V d = sub(at, p); float L2 = dot(d, d), L = sqrtf(L2); d = mul(d, 1 / L);
     float c = dot(n, d), cl = -dot(l->n, d); if (c <= 0 || cl <= 0) continue;
     float t = L - 2e-3f; if (hit(add(p, mul(n, 1e-3f)), d, &t, 1, 1) >= 0) continue;
-    acc[g] += w * k * lampSum[g] * c * cl / (3.14159f * fmaxf(L2, bounce ? 0.6f : 0.01f));
+    float e = w * k * lampSum[g] * c * cl / (3.14159f * fmaxf(L2, bounce ? 0.6f : 0.01f));
+    if (bounce) e = fminf(e, g ? 0.05f : 0.6f); // a rare very bright path would leave a speckle
+    acc[g] += e;
   }
 }
 static V around(V n, uint64_t *s) { float a = 6.2831853f * rnd(s), r = rnd(s), q = sqrtf(r); V t = fabsf(n.x) > 0.8f ? (V){0, 1, 0} : (V){1, 0, 0}; V u = unit(cross(t, n)), v = cross(n, u);
@@ -80,14 +82,14 @@ static void *work(void *_) {
       int o = ((int)q->rect[1] + y) * 1024 + (int)q->rect[0] + x; for (int g = 0; g < 8; g++) out[o * 8 + g] = acc[g] / SPP;
       bad[o] = inside > SPP / 3 ? 2 : 1; }
     // Smooth over neighbours on the same face, leaving out spots that lie inside another stone
-    float *tmp = malloc(sizeof(float) * 8 * w * h); static const float K[5] = {0.12f, 0.24f, 0.28f, 0.24f, 0.12f};
+    float *tmp = malloc(sizeof(float) * 8 * w * h); static const float K[5] = {0.16f, 0.22f, 0.24f, 0.22f, 0.16f};
     int X0 = q->rect[0], Y0 = q->rect[1];
-    for (int pass = 0; pass < 3; pass++) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float sum[8] = {0}, ws = 0; int me = bad[(Y0 + y) * 1024 + X0 + x];
+    for (int pass = 0; pass < 4; pass++) { for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { float sum[8] = {0}, ws = 0; int me = bad[(Y0 + y) * 1024 + X0 + x];
         int R = me == 2 ? 2 : 1;
         for (int j = -R; j <= R; j++) for (int i = -R; i <= R; i++) { int u = x + i, v = y + j; if (u < 0 || v < 0 || u >= w || v >= h) continue; int o = (Y0 + v) * 1024 + X0 + u; if (bad[o] == 2) continue;
           float k = K[i + 2] * K[j + 2]; ws += k; for (int g = 0; g < 8; g++) sum[g] += out[o * 8 + g] * k; }
         for (int g = 0; g < 8; g++) tmp[(y * w + x) * 8 + g] = ws > 0 ? sum[g] / ws : -1; }
-      for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int o = (Y0 + y) * 1024 + X0 + x; float *t = &tmp[(y * w + x) * 8]; if (t[0] >= 0) { if (bad[o] == 2 || pass < 2) for (int g = 0; g < 8; g++) out[o * 8 + g] = t[g]; if (bad[o] == 2) bad[o] = 1; } } }
+      for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int o = (Y0 + y) * 1024 + X0 + x; float *t = &tmp[(y * w + x) * 8]; if (t[0] >= 0) { if (bad[o] == 2 || pass < 3) for (int g = 0; g < 8; g++) out[o * 8 + g] = t[g]; if (bad[o] == 2) bad[o] = 1; } } }
     free(tmp);
     for (int y = -1; y <= h; y++) for (int x = -1; x <= w; x++) { if (x >= 0 && y >= 0 && x < w && y < h) continue; int u = x < 0 ? 0 : x >= w ? w - 1 : x, v = y < 0 ? 0 : y >= h ? h - 1 : y; int a = (Y0 + y) * 1024 + X0 + x, b = (Y0 + v) * 1024 + X0 + u; if (a >= 0 && a < H * 1024) memcpy(&out[a * 8], &out[b * 8], 32); }
   }

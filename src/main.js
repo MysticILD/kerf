@@ -5,7 +5,7 @@ const $ = (id) => document.getElementById(id);
 
 async function start() {
   // Text on the board is drawn once, so its letters have to be there first.
-  await Promise.all([`800 100px ${TITLE}`, '500 40px "Sofia Sans"', '700 40px "Sofia Sans"'].map((f) => document.fonts.load(f, 'Aa0')));
+  await Promise.all([`800 100px ${TITLE}`, '800 100px "Sofia Sans Extra Condensed"', '500 40px "Sofia Sans"', '700 40px "Sofia Sans"'].map((f) => document.fonts.load(f, 'Aa0')));
   const app = new App($('view'));
   window.kerf = app;
 

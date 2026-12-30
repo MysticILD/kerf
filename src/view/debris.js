@@ -12,7 +12,8 @@ const q = new THREE.Quaternion();
 const n = new THREE.Vector3();
 const qi = new THREE.Quaternion();
 
-const material = (look) => new THREE.ShaderMaterial({
+const material = (look, plain) => new THREE.ShaderMaterial({
+  defines: plain ? { PLAIN: 1 } : {},
   uniforms: GLASS_UNIFORMS,
   vertexShader: /* glsl */ `
     uniform float time;
@@ -86,7 +87,9 @@ export class Debris {
 
   setLook(look) {
     this.mesh.material.dispose();
-    this.mat = this.mesh.material = this.twin.material = material(look);
+    this.twin.material.dispose();
+    this.mat = this.mesh.material = material(look);
+    this.twin.material = material(look, true);
   }
 
   makeSparks(scene) {

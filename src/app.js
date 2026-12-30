@@ -13,9 +13,11 @@ import { Walls, Arcs } from './view/obstacles.js';
 import { Hud } from './view/hud.js';
 import { Panel } from './ui/panel.js';
 import * as screens from './ui/screens.js';
+import { Offer } from './ui/offer.js';
 import { settings as S, save, DEFAULTS, record } from './settings.js';
 import { browse, download, Pack, shelf, coverFromPack } from './beatsaver.js';
 
+const RAY = new THREE.Ray();
 const COMPRESSOR = 0.006; // the limiter on the hit sounds holds them back by this much
 const TAIL = 1.8; // seconds of song after the last block before the results
 
@@ -48,6 +50,8 @@ export class App {
     this.sabers = new Sabers(this.scene);
     this.hud = new Hud(this.scene);
     this.panel = new Panel(this.scene, this.renderer);
+    this.panel.setStone('quarry/stone.webp').catch(() => { /* plain stone will do */ });
+    this.offer = new Offer(this.scene);
     this.setLook();
 
     this.head = new Float64Array([0, 1.7, 0]);
@@ -104,7 +108,7 @@ export class App {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Keep the whole board in view on narrow windows.
-    this.camera.fov = clamp(2 * Math.atan(Math.max(0.9, 1.42 / this.camera.aspect) / 2.1) / RAD, 46, 100);
+    this.camera.fov = clamp(2 * Math.atan(Math.max(1.15, 2.1 / this.camera.aspect) / 2.1) / RAD, 46, 100);
     this.camera.updateProjectionMatrix();
   }
 
@@ -115,8 +119,9 @@ export class App {
       if (this.renderer.xr.isPresenting) return;
       v.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
       ray.setFromCamera(v, this.camera);
-      const a = this.panel.find(this.panel.meet(ray.ray.origin, ray.ray.direction));
-      this.panel.over(a);
+      this.aimed = this.offer.meet(ray.ray);
+      const a = this.aimed ? this.offer : this.panel.find(this.panel.meet(ray.ray.origin, ray.ray.direction));
+      this.panel.over(this.aimed ? null : a);
       el.style.cursor = a ? 'pointer' : 'default';
     };
     el.addEventListener('pointermove', aim);
@@ -128,6 +133,7 @@ export class App {
       if (this.state === 'paused' && (e.key === 'Escape' || e.key === ' ')) { e.preventDefault(); this.resume(); return; }
       if (this.state !== 'menu') return;
       if (this.view === 'songs' && /^[\p{L}\p{N}]$/u.test(e.key)) { this.openKeys(); this.typed = ''; }
+      if (this.view === 'songs' && e.key === 'Enter') { e.preventDefault(); this.takeOffer(); return; }
       if (this.view !== 'keys') return;
       if (e.key === 'Backspace') this.key('back');
       else if (e.key === 'Enter') this.search(this.typed);
@@ -228,7 +234,7 @@ export class App {
   flatCamera() {
     const cam = this.camera;
     const far = this.state === 'playing' || (this.state === 'paused' && this.waiting > 0);
-    const y = far ? 1.95 : 1.45;
+    const y = far ? 1.95 : 1.36;
     const z = far ? 2.05 : 0;
     const f = this.flatZ === undefined ? 1 : 0.12;
     this.flatZ = this.flatZ === undefined ? z : this.flatZ + (z - this.flatZ) * f;
@@ -304,14 +310,18 @@ export class App {
   }
 
   menuFrame(dt) {
-    const settingUp = this.view === 'settings' || this.view === 'sync';
+    this.showOffer(dt);
     if (this.session) {
       for (let i = 0; i < 2; i++) {
-        if (this.live[i] && settingUp) this.sabers.pose(i, this.poses[i], this.ups[i], this.now, settingUp);
+        if (this.live[i]) this.sabers.pose(i, this.poses[i], this.ups[i], this.now, true);
         else this.sabers.hide(i);
       }
-      const hit = this.panel.meet(this.pointer.origin, this.pointer.dir);
-      const a = this.panel.find(hit);
+      RAY.set(this.pointer.origin, this.pointer.dir);
+      const block = this.offer.meet(RAY);
+      const hit = block || this.panel.meet(this.pointer.origin, this.pointer.dir);
+      const a = block ? null : this.panel.find(hit);
+      if (!!block !== !!this.aimed && block) this.buzz(this.pointer.hand, 0.15, 12);
+      this.aimed = block;
       if (this.panel.over(a)) this.buzz(this.pointer.hand, 0.15, 12);
       for (let i = 0; i < 2; i++) this.sabers.ray(i, this.pointer.origin, this.pointer.dir, i === this.pointer.hand && this.live[i] ? (hit ? hit.dist : 3) : 0);
       this.sabers.dot.visible = !!hit;
@@ -324,9 +334,35 @@ export class App {
     }
   }
 
+  // What the block in the menu stands for right now.
+  showOffer(dt) {
+    const songs = this.state === 'menu' && this.view === 'songs' && this.song && this.diff && !this.message && !this.load;
+    let o = null;
+    if (songs) o = this.canPlay ? ['Play', () => this.play()] : ['Watch', () => this.play({ watch: true })];
+    else if (this.state === 'paused' && !this.waiting) o = ['Resume', () => this.resume()];
+    else if (this.state === 'results') o = ['Play again', () => this.again()];
+    const cut = this.offer.frame(o, this, dt);
+    this.notes.update(this.offer.list, this.now);
+    if (cut) this.takeOffer(cut);
+  }
+
+  // Cut the block with a saber, or point at it and press: both slice it, and then it does what it says.
+  takeOffer(cut = null) {
+    const { offer } = this;
+    if (!offer.act || offer.gone) return;
+    this.audio.wake();
+    const e = cut || { nx: 0.94, ny: 0.34, nz: 0, side: 0, dx: 0.34, dy: -0.94, dz: 0, speed: 7, hand: offer.block.c };
+    this.debris.split('arrow', offer.block, e, this.now % 3600, 0);
+    this.audio.sound('cut', { gain: 0.9 });
+    this.buzz(e.hand, 1, 100);
+    offer.take();
+  }
+
   press() {
     this.audio.wake();
     if (this.state === 'playing') { if (!this.session) this.pause(); return; }
+    if (this.session) { RAY.set(this.pointer.origin, this.pointer.dir); this.aimed = this.offer.meet(RAY); }
+    if (this.aimed) { this.takeOffer(); return; }
     if (this.session) {
       const a = this.panel.find(this.panel.meet(this.pointer.origin, this.pointer.dir));
       this.panel.over(a);
@@ -565,6 +601,7 @@ export class App {
     this.t = this.from;
     this.state = 'playing';
     this.panel.visible = false;
+    this.offer.hide();
     this.sabers.noRays();
     this.hud.show(true);
     this.game.sabers.forEach((s) => s.reset());
@@ -706,6 +743,7 @@ export class App {
     // A moment to get the hands back in place. The song picks up exactly where it stopped.
     this.from = this.t;
     this.panel.visible = false;
+    this.offer.hide();
     this.sabers.noRays();
     this.waiting = 1.2;
   }

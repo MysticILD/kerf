@@ -9,6 +9,7 @@ const f = (pkg, file, to) => cpSync(`node_modules/@fontsource/${pkg}/files/${pkg
 f('sofia-sans-extra-condensed', 'latin-800', 'big-latin');
 f('sofia-sans-extra-condensed', 'latin-ext-800', 'big-ext');
 f('sofia-sans-extra-condensed', 'cyrillic-800', 'big-cyr');
+f('big-shoulders-stencil', 'latin-800', 'stencil');
 f('sofia-sans', 'latin-500', 'text-500');
 f('sofia-sans', 'latin-700', 'text-700');
 f('sofia-sans', 'cyrillic-500', 'text-500-cyr');
@@ -22,7 +23,7 @@ if (process.argv.includes('--serve')) {
 } else {
   await build(opts);
   console.log(`${out}/kerf.js ${(readFileSync(`${out}/kerf.js`).length / 1024).toFixed(0)} KB`);
-  const licences = ['three', 'fflate', '@fontsource/sofia-sans', '@fontsource/sofia-sans-extra-condensed']
+  const licences = ['three', 'fflate', '@fontsource/sofia-sans', '@fontsource/sofia-sans-extra-condensed', '@fontsource/big-shoulders-stencil']
     .map((p) => `${p}\n\n${readFileSync(`node_modules/${p}/LICENSE`, 'utf8')}`).join('\n\n----\n\n');
   writeFileSync(`${out}/licenses.txt`, licences);
 }

@@ -68,25 +68,32 @@ const GLASS = /* glsl */ `
     vec3 m = step(far, min(far.yzx, far.zxy)) * sign(q);
     float edge = far.x + far.y + far.z - max(far.x, max(far.y, far.z)); // to the nearest edge of the far side
     vec3 hue = col / max(col.r, max(col.g, col.b));
-    vec3 keep = exp(-(1.12 - hue) * t * 6.0); // what the glass lets through
+    vec3 keep = exp(-(1.05 - pow(hue, vec3(0.8))) * t * 5.6); // what the glass lets through
     float up = dot(world(m), vec3(0.0, 1.0, 0.0));
 
-    vec3 c = env(world(normalize(mix(d, look, 0.6))), 0.12) * keep * 1.5;
-    c += col * (0.09 + 0.2 * (1.0 - exp(-t * 4.0)));        // light caught in the glass itself
-    c += col * keep * (0.10 + 0.26 * max(-up, 0.0) + 0.10 * max(up, 0.0));
-    c += (hue * 0.9 + 0.1) * keep * exp(-edge * 75.0) * 1.15;  // far edges
+    vec3 c = env(world(normalize(mix(d, look, 0.45))), 0.006) * keep * 3.6;
+    c += col * (0.03 + 0.11 * (1.0 - exp(-t * 4.0)));        // light caught in the glass itself
+    c += col * keep * (0.05 + 0.3 * max(-up, 0.0) + 0.12 * max(up, 0.0));
+    c += (hue * 0.9 + 0.1) * keep * exp(-edge * 62.0) * 1.6;  // far edges
+    #ifndef PLAIN
     c += col * bladeLight(w, world(n)) * 0.05;
+    #endif
 
     // The mark: a plate of white light set into the glass, thick enough to have sides
     float z0 = h.z * 0.66, z1 = h.z * 0.5;
     float gone = 0.0; vec3 mark = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
+    float a = fwidth(p.x) + fwidth(p.y) + 0.0006;
+    #ifdef PLAIN
+    const int PLATES = 1; // in the floor it is only a dim picture
+    #else
+    const int PLATES = 4;
+    #endif
+    for (int i = 0; i < PLATES; i++) {
       float z = mix(z0, z1, float(i) / 3.0);
       float s = (z - p.z) / (d.z + (d.z < 0.0 ? -0.00001 : 0.00001));
       if (s < 0.0 || s > t) continue;
       vec2 at = (p + d * s).xy;
       float dist = marks(at, kind).x;
-      float a = fwidth(p.x) + fwidth(p.y) + 0.0006;
       float on = smoothstep(a * 0.6, -a * 0.6, dist) * (1.0 - gone);
       bool front = i == 0 && d.z < 0.0 || i == 3 && d.z > 0.0;
       mark += on * (front ? vec3(3.6) + hue * 0.2 : hue * 1.5 + 0.35);
@@ -97,10 +104,12 @@ const GLASS = /* glsl */ `
 
     // The outside: a clear reflection, and edges ground to a bevel that catch every light
     vec3 N = world(n);
-    float f = 0.045 + 0.95 * pow(1.0 - max(dot(-look, n), 0.0), 5.0);
-    c = c * (1.0 - f) + env(reflect(world(look), N), 0.02) * f * 1.5;
+    #ifndef PLAIN
+    float f = 0.07 + 0.93 * pow(1.0 - max(dot(-look, n), 0.0), 5.0);
+    c = c * (1.0 - f) + env(reflect(world(look), N), 0.01) * f * 2.2;
+    #endif
     float bevel = smoothstep(0.03, 0.3, 1.0 - max(max(abs(n.x), abs(n.y)), abs(n.z))) * (1.0 - cap);
-    c += (hue * 1.5 + 0.32) * bevel * (0.42 + 0.58 * max(N.y * 0.8 + N.z * 0.5, 0.0));
+    c += (hue * 1.4 + 0.22) * bevel * (0.42 + 0.58 * max(N.y * 0.8 + N.z * 0.5, 0.0));
     return c;
   }
 `;
@@ -124,7 +133,8 @@ const VERT = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * w;
   }
 `;
-const blockMaterial = (look, kind) => new THREE.ShaderMaterial({
+const blockMaterial = (look, kind, plain) => new THREE.ShaderMaterial({
+  defines: plain ? { PLAIN: 1 } : {},
   uniforms: { ...GLASS_UNIFORMS, kind: { value: KIND[kind] } },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
@@ -232,7 +242,9 @@ export class Notes {
   setLook(look) {
     for (const [k, s] of Object.entries(this.sets)) {
       s.mesh.material.dispose();
-      s.mesh.material = s.twin.material = k === 'bomb' ? bombMaterial(look) : blockMaterial(look, k);
+      s.twin.material.dispose();
+      s.mesh.material = k === 'bomb' ? bombMaterial(look) : blockMaterial(look, k);
+      s.twin.material = k === 'bomb' ? s.mesh.material : blockMaterial(look, k, true);
     }
     this.spots.material.uniforms.power.value = look === 'hall' ? 0.34 : 0.5;
   }

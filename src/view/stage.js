@@ -112,7 +112,7 @@ export class Stage {
       }
     }
     const v = (u, i) => { const p = this.lamps[i][1]; u.value.setRGB(p.x, p.y, p.z); };
-    v(U.sideL, 2); v(U.sideR, 3); v(U.back, 0);
+    v(U.sideL, 2); v(U.sideR, 3); v(U.back, 0); v(U.over, 1);
     this.place?.frame(dt);
   }
 }

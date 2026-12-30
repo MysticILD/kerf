@@ -57,6 +57,8 @@ function makeNoise() {
   return t;
 }
 
+export const PROBE = new THREE.WebGLCubeRenderTarget(512, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+
 // One set of values, handed to every material by reference.
 export const U = {
   noise: { value: makeNoise() },
@@ -67,6 +69,8 @@ export const U = {
   sideL: { value: new THREE.Color() }, // light of the place as seen in reflections
   sideR: { value: new THREE.Color() },
   back: { value: new THREE.Color() },
+  over: { value: new THREE.Color() },
+  probe: { value: PROBE.texture },
 };
 
 export const COMMON = /* glsl */ `
@@ -93,7 +97,11 @@ export const COMMON = /* glsl */ `
 // Bright parts roll off, and a little noise hides the steps in dark gradients.
 export const SHOW = /* glsl */ `
   gl_FragColor.rgb = 1.0 - exp(-gl_FragColor.rgb);
-  #include <colorspace_fragment>
+  {
+    // sRGB with square roots only, which is much cheaper than the exact curve and at most 1% off, in the very darkest parts
+    vec3 s1 = sqrt(gl_FragColor.rgb), s2 = sqrt(s1), s3 = sqrt(s2);
+    gl_FragColor.rgb = max(0.662002687 * s1 + 0.684122060 * s2 - 0.323583601 * s3 - 0.0225411470 * gl_FragColor.rgb, 0.0);
+  }
   gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * gl_FragColor.rgb * (3.0 - 2.0 * gl_FragColor.rgb), 0.6);
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 200.0;
 `;
@@ -101,19 +109,14 @@ export const SHOW = /* glsl */ `
 // What a shiny thing mirrors in each place, by direction. r is how blurred the mirror is.
 const box = 'float soft(float a, float h, float r) { return smoothstep(h + r, h - r, abs(a)); }';
 export const ENV = {
+  // The quarry itself, looked at once from where the blocks go by: a layer for each group of lamps,
+  // so that what the glass bends and mirrors changes colour together with the place.
   hall: /* glsl */ `
-    ${box}
+    uniform samplerCube probe; uniform vec3 over;
     vec3 env(vec3 d, float r) {
-      vec3 c = mix(vec3(0.012, 0.013, 0.015), vec3(0.11, 0.11, 0.105), smoothstep(-0.3, 1.0, d.y));
-      // two rows of lamps overhead
-      vec2 p = d.xz / max(d.y, 0.02);
-      c += vec3(2.4, 2.3, 2.1) * soft(abs(p.x) - 0.75, 0.2, 0.05 + r) * soft(p.y, 3.0, 0.4 + r) * smoothstep(0.02, 0.25, d.y);
-      // a tall soft light behind the player, which is what the faces of the blocks look at
-      vec2 q = d.xy / max(d.z, 0.02);
-      c += vec3(0.85, 0.84, 0.8) * soft(q.x + 0.75, 0.42, 0.12 + r) * soft(q.y - 0.75, 0.75, 0.2 + r) * smoothstep(0.02, 0.3, d.z);
-      c += sideL * soft(d.x + 1.0, 0.5, 0.3 + r) * 0.8 + sideR * soft(d.x - 1.0, 0.5, 0.3 + r) * 0.8;
-      c += back * smoothstep(0.6, 1.0, -d.z) * 0.6;
-      return c;
+      vec4 g = textureLod(probe, d, sqrt(r) * 6.0);
+      g *= g * 12.0;
+      return back * g.r + sideL * g.g + sideR * g.b + over * g.a;
     }`,
   shore: /* glsl */ `
     ${box}

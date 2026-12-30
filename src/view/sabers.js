@@ -38,15 +38,17 @@ class Ribbon {
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
       side: THREE.DoubleSide, ...SCREEN,
       uniforms: { col: { value: color } },
-      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: 'varying vec2 vU; varying float vD; void main(){ vU = uv; vec4 e = modelViewMatrix * vec4(position, 1.0); vD = length(e.xyz); gl_Position = projectionMatrix * e; }',
       fragmentShader: /* glsl */ `
-        precision highp float; uniform vec3 col; varying vec2 vU;
+        precision highp float; uniform vec3 col; varying vec2 vU; varying float vD;
         void main() {
           float k = 1.0 - vU.x;
           // Strongest where the blade is fastest, gone before it reaches the hand.
           float body = smoothstep(0.35, 1.0, vU.y);
           float lip = smoothstep(0.84, 0.99, vU.y);
           vec3 c = col * (k * k * body * body * 0.22 + k * k * lip * 0.75) + vec3(1.0) * k * k * k * k * lip * 0.15;
+          // Close to the eye it would only be a sheet of colour in the way.
+          c *= 0.25 + 0.75 * smoothstep(0.5, 1.3, vD);
           gl_FragColor = vec4(c, 1.0);
           ${SHOW}
         }`,

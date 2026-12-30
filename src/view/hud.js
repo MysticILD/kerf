@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HANDS } from './colors.js';
 import { sendRange } from './notes.js';
 
-export const TITLE = '"Sofia Sans Extra Condensed"';
+export const TITLE = '"Big Shoulders Stencil"';
 const CHARS = '0123456789×.%,-:'.split('');
 const WORDS = ['combo', 'miss', 'SS', 'S', 'A', 'B', 'C', 'D', 'E', 'wrong way', 'wrong hand', 'too slow'];
 const MAX = 420;
@@ -170,9 +170,9 @@ export class Hud {
       const k = (now - p.born) / POP_LIFE;
       if (k < 0 || k > 1) continue;
       const out = 1 - (1 - k) ** 4;
-      // They leave to the side, so that the lanes stay clear for what comes next.
-      const x = p.x + (Math.sign(p.x || 1) * (2.1 + Math.abs(p.x) * 0.7) - p.x) * out;
-      const y = p.y + (0.16 - p.y) * out;
+      // They leave to the side, so that the lanes stay clear for what comes next, and keep the order of the cuts.
+      const x = p.x + (Math.sign(p.x || 1) * (1.7 + Math.abs(p.x) * 1.05) - p.x) * out;
+      const y = p.y + (0.12 + Math.max(p.y - 0.8, 0) * 0.45 - p.y) * out;
       g.text(p.parts, x, y, -1.6 - 6.8 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
     }
     const put = (parts, [x, y, z, turn, h], color) => {
