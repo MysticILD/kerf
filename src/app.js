@@ -38,7 +38,7 @@ export class App {
     this.mirror = new THREE.Group();
     this.mirror.scale.y = -1;
     this.scene.add(this.mirror);
-    this.stage = new Stage(this.scene, this.mirror);
+    this.stage = new Stage(this.scene, this.mirror, this.renderer);
     this.stage.moving = S.arena === 'moving';
     this.notes = new Notes(this.scene, this.mirror);
     this.debris = new Debris(this.scene, this.mirror);

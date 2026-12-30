@@ -39,9 +39,39 @@ const DOME = /* glsl */ `
   }
 `;
 
+// The sky never changes shape, only how strongly the horizon glows. So it is painted once into a
+// picture: its colour, and in alpha how much of the glow each spot takes.
+function paintSky(renderer) {
+  const target = new THREE.WebGLRenderTarget(4096, 512, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping });
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { ...U },
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `precision highp float; varying vec2 vU; ${COMMON}${DOME}
+      void main() {
+        float a = (vU.x - 0.5) * 6.2831853, y = vU.y * vU.y, r = sqrt(max(1.0 - y * y, 0.0));
+        vec3 d = vec3(sin(a) * r, y, -cos(a) * r);
+        vec3 c = sky(d, vec3(0.0));
+        gl_FragColor = vec4(c, sky(d, vec3(1.0)).r - c.r);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  const xr = renderer.xr.enabled;
+  const was = renderer.getRenderTarget();
+  renderer.xr.enabled = false;
+  renderer.setRenderTarget(target);
+  renderer.render(scene, new THREE.Camera());
+  renderer.setRenderTarget(was);
+  renderer.xr.enabled = xr;
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  return target;
+}
+
 export class Shore {
   rest = 0.42;
-  constructor(scene, mirror, lamps) {
+  constructor(scene, mirror, lamps, renderer) {
     this.scene = scene;
     this.solid = [];
     const u = { ...U, left: { value: lamps[2] }, right: { value: lamps[3] }, over: { value: lamps[1] }, end: { value: lamps[0][0] }, lane: { value: lamps[4] } };
@@ -54,12 +84,18 @@ export class Shore {
       return mesh;
     };
 
+    this.sky = paintSky(renderer);
     add(new THREE.SphereGeometry(200, 48, 32), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: u,
+      side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { ...u, painted: { value: this.sky.texture } },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p; }',
       fragmentShader: /* glsl */ `
-        precision highp float; varying vec3 vD; uniform vec3 end;
-        ${COMMON}${DOME}
+        precision highp float; varying vec3 vD; uniform vec3 end; uniform sampler2D painted;
+        ${COMMON}
+        vec3 sky(vec3 d, vec3 glow) {
+          // No mip levels here: the seam behind the player would show as a line.
+          vec4 t = textureLod(painted, vec2(atan(d.x, -d.z) / 6.2831853 + 0.5, sqrt(max(d.y, 0.0))), 0.0);
+          return t.rgb + glow * t.a;
+        }
         void main() {
           vec3 d = normalize(vD);
           vec3 c;
@@ -202,5 +238,7 @@ export class Shore {
 
   frame() {}
 
-  dispose() { for (const [parent, m] of this.solid) { parent.remove(m); m.geometry.dispose(); m.material.dispose(); } }
+  dispose() {
+    this.sky.dispose();
+    for (const [parent, m] of this.solid) { parent.remove(m); m.geometry.dispose(); m.material.dispose(); } }
 }

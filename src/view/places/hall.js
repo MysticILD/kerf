@@ -116,7 +116,7 @@ export class Hall {
         void main() {
           vec3 n = normalize(vN);
           vec2 uv = abs(n.x) > 0.5 ? vP.zy : abs(n.z) > 0.5 ? vP.xy : vP.xz;
-          float a = concrete(uv);
+          float a = vMirror < 0.0 ? 0.92 : concrete(uv);
           vec3 light = vec3(0.012, 0.0125, 0.014) * (0.7 + 0.3 * n.y);
           if (vK < 2.5) {
             // A lamp as long as the pillar is high: its light falls off with distance, not with its square.

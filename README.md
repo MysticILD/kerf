@@ -12,6 +12,10 @@ Not connected to Beat Saber, Beat Games or Beat Saver. No Beat Saber models, sou
 
 VR only starts from an https address, or from localhost.
 
+## Looks
+
+Two places, switched under Settings, Place: a concrete hall with one cut of light in its far wall, and a black timber pier over still water at dusk. Each brings its own blocks, sabers, walls and board. The chart's light events drive the lamps in both.
+
 ## Controls
 
 | | |

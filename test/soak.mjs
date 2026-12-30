@@ -5,6 +5,7 @@ import './tour-songs.mjs';
 const [part, parts] = [+(process.argv[2] || 0), +(process.argv[3] || 1)];
 const { page, log, close } = await launch({ width: 200, height: 160 });
 await page.waitForFunction('kerf.list.length');
+await page.evaluate((l) => { kerf.settings.look = l; kerf.setLook(); }, part % 2 ? 'shore' : 'hall');
 const jobs = (await page.evaluate(() => kerf.list.flatMap((s, i) => s.diffs.map((_, d) => [i, d])))).filter((_, i) => i % parts === part);
 const until = Date.now() + 52000;
 let left = 0;

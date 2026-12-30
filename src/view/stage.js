@@ -14,8 +14,9 @@ const LAG = 3; // steps between one lamp and the next, so that light runs away f
 export const LOOKS = { hall: Hall, shore: Shore };
 
 export class Stage {
-  constructor(scene, mirror) {
+  constructor(scene, mirror, renderer) {
     this.scene = scene;
+    this.renderer = renderer;
     this.mirror = mirror;
     this.level = new Float32Array(LEVELS);
     this.target = new Float32Array(LEVELS);
@@ -34,7 +35,7 @@ export class Stage {
 
   setLook(look) {
     this.place?.dispose();
-    this.place = new LOOKS[look](this.scene, this.mirror, this.lamps);
+    this.place = new LOOKS[look](this.scene, this.mirror, this.lamps, this.renderer);
     this.still = true;
   }
 
@@ -103,7 +104,9 @@ export class Stage {
     for (let i = 0; i < LEVELS; i++) {
       for (let k = 0; k < ROWS; k++) {
         const j = ((this.at - k * LAG + PAST * 2) % PAST) * 3;
-        this.lamps[i][k].set(this.past[i][j], this.past[i][j + 1], this.past[i][j + 2]);
+        // Never quite dark: a chart may switch every lamp off, but the place should still be there.
+        const b = BASE[i];
+        this.lamps[i][k].set(this.past[i][j] + REST.r * b, this.past[i][j + 1] + REST.g * b, this.past[i][j + 2] + REST.b * b);
       }
     }
     const v = (u, i) => { const p = this.lamps[i][1]; u.value.setRGB(p.x, p.y, p.z); };
@@ -112,4 +115,5 @@ export class Stage {
   }
 }
 
+const BASE = [0.17, 0.05, 0.07, 0.07, 0.03];
 const REST = new THREE.Color(1, 0.86, 0.68);

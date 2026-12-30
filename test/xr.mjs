@@ -75,6 +75,7 @@ const only = process.argv[1].endsWith('xr.mjs');
 if (only) {
   const [song, diff, from, len, name] = [+(process.argv[2] ?? 2), +(process.argv[3] ?? 4), +(process.argv[4] ?? -1), +(process.argv[5] ?? 40), process.argv[6]];
   const { page, log, close } = await openXR(name ? { every: 4, width: 900, height: 800 } : { every: 12, width: 320, height: 300 });
+  await page.evaluate((l) => { kerf.settings.look = l; kerf.setLook(); }, process.env.LOOK || 'hall');
   await page.waitForSelector('#vr:not([hidden])', { timeout: 15000 }).catch(async () => console.log(await page.evaluate(() => document.getElementById('note').textContent + String(navigator.xr)), log));
   await page.click('#vr');
   await page.waitForFunction('kerf.session && kerf.centred', { timeout: 20000 });

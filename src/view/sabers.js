@@ -46,7 +46,7 @@ class Ribbon {
           // Strongest where the blade is fastest, gone before it reaches the hand.
           float body = smoothstep(0.35, 1.0, vU.y);
           float lip = smoothstep(0.84, 0.99, vU.y);
-          vec3 c = col * (k * k * body * body * 0.22 + k * k * lip * 1.1) + vec3(1.0) * k * k * k * lip * 0.35;
+          vec3 c = col * (k * k * body * body * 0.22 + k * k * lip * 0.75) + vec3(1.0) * k * k * k * k * lip * 0.15;
           gl_FragColor = vec4(c, 1.0);
           ${SHOW}
         }`,

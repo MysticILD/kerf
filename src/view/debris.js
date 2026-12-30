@@ -127,7 +127,7 @@ export class Debris {
         precision highp float; uniform vec3 hands[2]; varying float vK; varying float vHand; varying float vX;
         void main() {
           vec3 c = vHand < 0.5 ? hands[0] : vHand < 1.5 ? hands[1] : vec3(1.0, 0.5, 0.12);
-          gl_FragColor = vec4(mix(vec3(2.4), c * 2.2, clamp(vK * 2.4, 0.0, 1.0)) * (1.0 - vK) * (0.1 + 0.9 * vX), 1.0);
+          gl_FragColor = vec4(mix(c * 2.0 + 0.9, c * 2.2, clamp(vK * 2.4, 0.0, 1.0)) * (1.0 - vK) * (0.1 + 0.9 * vX), 1.0);
           ${SHOW}
         }`,
     });
@@ -158,7 +158,7 @@ export class Debris {
       const r = 4 + Math.min(5, e.speed * 0.25);
       this.fill(start, count, o.pos, [vx, vy, vz], [(e.dx / dl) * s, (e.dy / dl) * s, (e.dz / dl) * s, -r]);
     }
-    const amount = o.kind === 'link' ? 4 : 10 + Math.min(26, Math.round(e.speed * 1.6));
+    const amount = o.kind === 'link' ? 4 : 8 + Math.min(16, Math.round(e.speed));
     this.sparks(o.pos, [e.dx / dl, e.dy / dl, e.dz / dl], [e.nx, e.ny, e.nz], amount, e.speed, e.hand, now);
   }
 
@@ -260,7 +260,7 @@ export class Debris {
       from.array[k + 2] = pos[2] + dir[2] * along * 0.42 + 0.2;
       from.array[k + 3] = now;
       const s = f * (0.35 + Math.random() * 0.9);
-      const o = (Math.random() - 0.5) * f * 0.9;
+      const o = (Math.random() - 0.5) * f * 0.45;
       D.array[k] = dir[0] * s + side[0] * o + (Math.random() - 0.5) * 1.6;
       D.array[k + 1] = dir[1] * s + side[1] * o + (Math.random() - 0.5) * 1.6;
       D.array[k + 2] = dir[2] * s + side[2] * o + Math.random() * 1.8;

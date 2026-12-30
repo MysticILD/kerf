@@ -41,7 +41,7 @@ const pane = (look) => new THREE.ShaderMaterial({
       float f = 0.03 + 0.3 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
       vec3 tint = ${look === 'hall' ? 'vec3(1.0, 0.8, 0.52)' : 'vec3(1.0, 0.86, 0.66)'};
       float front = gl_FrontFacing ? 1.0 : 0.3;
-      vec3 c = env(reflect(-V, N), 0.05) * f * front + tint * (0.006 + 0.05 * inner) * front + tint * rim * 1.5 * front;
+      vec3 c = env(reflect(-V, N), 0.12) * f * 0.5 * front + tint * (0.006 + 0.05 * inner) * front + tint * rim * 1.5 * front;
       gl_FragColor = vec4(c, 1.0);
       ${SHOW}
       gl_FragColor.a = max((${look === 'hall' ? '0.1' : '0.12'} + 0.15 * inner) * front, rim * front);
