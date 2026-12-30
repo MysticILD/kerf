@@ -54,6 +54,9 @@ export class Panel {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.fillStyle = '#000';
     c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#4a4d52';
+    c.lineWidth = 8;
+    c.strokeRect(0, 0, W, H);
     this.screen(this);
     this.tex.needsUpdate = true;
     const id = this.hover?.id;

@@ -25,14 +25,15 @@ function stripes(kind) {
       ${STRIPES[kind]}
       void main() {
         float v = f(vP) + shift;
-        float w = fwidth(v) + 0.0001;
+        // Taken from the position and not from v, which jumps where the pattern turns.
+        float w = (fwidth(vP.x) * 0.45 + fwidth(vP.y) * 0.9) + 0.0001;
         float d = abs(fract(v) - 0.5) * 2.0;
         float thick = 0.07 + 0.66 * lit;
         float line = smoothstep(1.0 - thick - w * 2.0, 1.0 - thick + w * 2.0, d);
         // Far away the stripes are thinner than a pixel, so show their average instead.
         line = mix(line, thick, smoothstep(0.35, 0.9, w));
         float far = 1.0 - smoothstep(14.0, 62.0, vZ);
-        gl_FragColor = vec4(col * line * far * (0.16 + 0.5 * lit), 1.0);
+        gl_FragColor = vec4(col * line * far * (0.13 + 0.4 * lit), 1.0);
         #include <colorspace_fragment>
       }`,
   });
@@ -72,7 +73,7 @@ export class Hall {
           float d = abs(fract(v) - 0.5) * 2.0;
           float thick = 0.1 + 0.72 * lit;
           float line = smoothstep(1.0 - thick - w * 2.0, 1.0 - thick + w * 2.0, d);
-          gl_FragColor = vec4(col * line * (0.2 + 0.6 * lit) * smoothstep(17.0, 16.8, r), 1.0);
+          gl_FragColor = vec4(col * line * (0.13 + 0.3 * lit) * smoothstep(17.0, 16.8, r), 1.0);
           #include <colorspace_fragment>
         }`,
     }));
@@ -139,7 +140,7 @@ export class Hall {
     for (const m of [this.left, this.right]) m.material = this.kinds[k].clone();
     this.events = chart.lights;
     this.i = 0;
-    this.own = chart.lights.filter((e) => e.type <= 4).length < 24;
+    this.own = chart.lights.filter((e) => e.type <= 4).length < 24 + chart.objects.length / 8;
   }
 
   seek(t) { this.i = 0; while (this.events && this.i < this.events.length && this.events[this.i].t < t) this.i++; }
@@ -195,7 +196,7 @@ export class Hall {
       this.step += (this.stepTo - this.step) * f;
       this.gap += (this.gapTo - this.gap) * f;
     }
-    const k = 0.05 + 0.75 * L(1);
+    const k = 0.05 + 0.9 * L(1);
     for (let i = 0; i < FRAMES; i++) {
       E.set(0, 0, this.turn + this.step * i);
       M.makeRotationFromEuler(E).setPosition(0, 3, -14 - i * this.gap);

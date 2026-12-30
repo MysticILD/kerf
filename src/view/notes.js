@@ -54,7 +54,7 @@ function fixWinding(p) {
 function withMark(body, shape, z) {
   const mark = new THREE.ShapeGeometry(shape, 24).toNonIndexed();
   mark.translate(0, 0, z);
-  const a = body.toNonIndexed ? body.index ? body.toNonIndexed() : body : body;
+  const a = body.index ? body.toNonIndexed() : body;
   const n = a.attributes.position.count;
   const m = mark.attributes.position.count;
   const g = new THREE.BufferGeometry();
@@ -129,7 +129,7 @@ const FRAG = /* glsl */ `
 
 function starGeometry(r) {
   // Two crossed pyramids: nothing else in the game has points.
-  const a = new THREE.TetrahedronGeometry(r).toNonIndexed();
+  const a = new THREE.TetrahedronGeometry(r);
   const b = a.clone();
   b.scale(-1, -1, -1);
   const pos = [...a.attributes.position.array];

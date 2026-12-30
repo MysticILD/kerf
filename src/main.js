@@ -12,9 +12,11 @@ async function start() {
   const vr = $('vr');
   const ok = navigator.xr && (await navigator.xr.isSessionSupported('immersive-vr').catch(() => false));
   if (ok) {
+    app.vrReady = true;
+    app.panel.refresh();
     vr.hidden = false;
     vr.onclick = () => app.enter().catch((e) => { $('note').textContent = `VR didn't start: ${e.message}`; });
-  } else $('note').textContent = 'No headset here. Press Watch to see a chart played.';
+  } else $('note').textContent = 'No headset found. You can still watch charts being played.';
   app.onSession = (on) => document.body.classList.toggle('in-vr', on);
 
   const open = async (f) => { if (f) app.openFile(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.zip$/i, '')); };

@@ -14,4 +14,4 @@ button { font: 700 24px "Sofia Sans", sans-serif; padding: 14px 30px; border: 0;
 .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-offset: 4px; }
 #note { color: #a9acb1; }
-.in-vr #bar { visibility: hidden; }
+.in-vr #bar, .playing #bar { visibility: hidden; }

@@ -66,9 +66,26 @@ function density(p, nps, x, y, w, h, color) {
   for (let i = 0; i < Math.round(n); i++) p.c.fillRect(x + i * step, y, Math.max(3, Math.min(8, step * 0.42)), h);
 }
 
+// The name with a blade's width taken out of it.
+function logo(p, x, y, size) {
+  const { c } = p;
+  p.type(size, 800, BIG);
+  const w = c.measureText('Kerf').width;
+  for (const s of [1, -1]) {
+    c.save();
+    c.beginPath();
+    const a = y - size * 0.16;
+    const b = y - size * 0.54;
+    c.moveTo(x - 20, a + s * 3); c.lineTo(x + w + 20, b + s * 3); c.lineTo(x + w + 20, y + s * size); c.lineTo(x - 20, y + s * size);
+    c.clip();
+    p.text('Kerf', x + s * size * 0.035, y, { size, weight: 800, face: BIG });
+    c.restore();
+  }
+}
+
 function top(p, app) {
-  cutBlock(p, PAD, 58, 176, 78, 'Kerf', 72);
-  let x = 300;
+  logo(p, PAD + 4, 126, 108);
+  let x = 290;
   for (const [id, label] of [['top', 'Top rated'], ['new', 'New'], ['picked', 'Curated'], ['saved', 'Downloaded']]) {
     const on = app.tab === id && !app.query && app.view === 'songs';
     p.type(42, 700);
@@ -131,9 +148,11 @@ export function songs(p, app) {
     c.stroke();
     if (can) p.area(id, bx, y, 72, 220, () => app.turn(up ? -1 : 1));
   };
-  arrow('page-up', y0, true, app.page > 0);
-  arrow('page-down', y0 + 6 * rh - 12 - 220, false, app.page + 1 < app.pages);
-  p.text(String(app.page + 1), bx + 36, y0 + 3 * rh + 8, { size: 44, weight: 700, align: 'center' });
+  if (app.pages > 1 || app.page > 0) {
+    arrow('page-up', y0, true, app.page > 0);
+    arrow('page-down', y0 + 6 * rh - 12 - 220, false, app.page + 1 < app.pages);
+    p.text(String(app.page + 1), bx + 36, y0 + 3 * rh + 8, { size: 44, weight: 700, align: 'center' });
+  }
   if (app.song) detail(p, app, 1220);
 }
 
@@ -190,9 +209,10 @@ function detail(p, app, x) {
     loading(p, x, bottom, w, 118, app.load.part);
     p.text(app.load.text, x + w / 2, bottom - 20, { size: 34, align: 'center' });
   } else if (app.diff) {
-    const half = app.canWatch ? w - 180 : w;
-    cutBlock(p, x, bottom, half, 112, 'Play', 104, 'play', () => app.play());
-    if (app.canWatch) plain(p, 'watch', 'Watch', x + half + 20, bottom, 160, 112, () => app.play({ watch: true }), { size: 42 });
+    if (app.canPlay) {
+      cutBlock(p, x, bottom, w - 180, 112, 'Play', 104, 'play', () => app.play());
+      plain(p, 'watch', 'Watch', x + w - 160, bottom, 160, 112, () => app.play({ watch: true }), { size: 42 });
+    } else cutBlock(p, x, bottom, w, 112, 'Watch', 104, 'watch', () => app.play({ watch: true }));
   }
 }
 

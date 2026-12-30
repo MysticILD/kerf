@@ -19,6 +19,7 @@ const COMPRESSOR = 0.006; // the limiter on the hit sounds holds them back by th
 const TAIL = 1.8; // seconds of song after the last block before the results
 
 export class App {
+  Bot = Bot;
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
@@ -101,7 +102,7 @@ export class App {
       el.style.cursor = a ? 'pointer' : 'default';
     };
     el.addEventListener('pointermove', aim);
-    el.addEventListener('pointerdown', (e) => { aim(e); this.press(); });
+    el.addEventListener('click', (e) => { aim(e); this.press(); });
     el.addEventListener('wheel', (e) => { if (this.view === 'songs' && this.state === 'menu') this.wheel(e.deltaY); }, { passive: true });
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.target !== document.body) return;
@@ -288,7 +289,7 @@ export class App {
     const settingUp = this.view === 'settings' || this.view === 'sync';
     if (this.session) {
       for (let i = 0; i < 2; i++) {
-        if (this.live[i] && (settingUp || this.state === 'paused' || i !== this.pointer.hand)) this.sabers.pose(i, this.poses[i], this.ups[i], this.now, settingUp);
+        if (this.live[i] && settingUp) this.sabers.pose(i, this.poses[i], this.ups[i], this.now, settingUp);
         else this.sabers.hide(i);
       }
       const hit = this.panel.meet(this.pointer.origin, this.pointer.dir);
@@ -404,7 +405,7 @@ export class App {
 
   setDiff(d) { this.diff = d; this.wanted = d.name; this.panel.refresh(); }
   async forget(s) { await shelf.remove(s.hash); this.song = null; this.diff = null; this.fetchList(); }
-  get canWatch() { return true; }
+  get canPlay() { return !!this.session || this.vrReady; }
 
   changed(key) {
     save();
@@ -464,6 +465,7 @@ export class App {
     const say = (text, part = null) => { this.load = { text, part }; this.panel.refresh(); };
     try {
       say('Loading');
+      if (!watch && !this.session) await this.enter();
       await this.audio.wake();
       if (this.packed?.hash !== song.hash) {
         let bytes = await shelf.zip(song.hash);
@@ -539,6 +541,7 @@ export class App {
     this.game.sabers.forEach((s) => s.reset());
     this.renderer.xr.setFoveation(0.6);
     this.soundT = -9;
+    document.body.classList.add('playing');
   }
 
   play1(now, dt) {
@@ -662,6 +665,7 @@ export class App {
   pause() {
     if (this.state !== 'playing' || this.failAt) return;
     this.state = 'paused';
+    document.body.classList.remove('playing');
     this.audio.stop();
     this.panel.visible = true;
     this.show('pause');
@@ -685,6 +689,7 @@ export class App {
   }
 
   clearField() {
+    document.body.classList.remove('playing');
     this.notes.clear();
     this.debris.clear();
     this.walls.update([]);

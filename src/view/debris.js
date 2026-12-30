@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HANDS } from './colors.js';
 
 const VERTS = 24000;
-const LIFE = 1.1;
+const LIFE = 0.8;
 const SPARKS = 1536;
 
 const q = new THREE.Quaternion();
@@ -56,7 +56,7 @@ export class Debris {
           float l = 0.58 + 0.42 * max(0.0, dot(normalize(vN), vec3(0.12, 0.62, 0.77)));
           vec3 col = c * l * l;
           // The inside of the block is hot when it opens and cools as it falls.
-          if (vPart > 1.5) col = mix(vec3(1.0), c * 1.25, smoothstep(0.05, 0.6, vAge));
+          if (vPart > 1.5) col = mix(vec3(1.0), c * 1.25, smoothstep(0.03, 0.35, vAge));
           else if (vPart > 0.5) col = vec3(1.0);
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
@@ -127,9 +127,9 @@ export class Debris {
       const start = this.head;
       const count = this.clip(sh, n.x * s, n.y * s, n.z * s, d * s, e.hand, now);
       if (!count) continue;
-      const vx = (e.dx / dl) * push + e.nx * s * 1.5;
-      const vy = (e.dy / dl) * push + e.ny * s * 1.5 + 0.8;
-      const vz = (e.dz / dl) * push * 0.5 + e.nz * s * 1.5 + Math.min(3, noteSpeed * 0.12);
+      const vx = (e.dx / dl) * push + e.nx * s * 2.1;
+      const vy = (e.dy / dl) * push + e.ny * s * 2.1 + 0.6;
+      const vz = (e.dz / dl) * push * 0.5 + e.nz * s * 2.1 + Math.min(1.6, noteSpeed * 0.07);
       // Halves roll away from the blade, around the direction it travelled.
       const r = 4 + Math.min(5, e.speed * 0.25);
       this.fill(start, count, o.pos, [vx, vy, vz], [(e.dx / dl) * s, (e.dy / dl) * s, (e.dz / dl) * s, -r]);

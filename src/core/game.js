@@ -195,7 +195,7 @@ export class Game {
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.energy = Math.min(1, this.energy + (o.kind === 'link' ? ENERGY.link : ENERGY.cut));
       this.tally.cut++;
-      this.maxScore += maxPoints(o) * this.maxMeter.hit();
+      const most = maxPoints(o) * this.maxMeter.hit();
       const e = this.emit('cut', o, hand);
       e.mult = mult;
       this.cutInfo(e, s, side, t);
@@ -203,6 +203,7 @@ export class Game {
       this.tally.timeN++;
       if (o.kind === 'link') {
         this.score += 20 * mult;
+        this.maxScore += most;
         const r = this.emit('score', o, hand);
         r.points = 20; r.max = 20; r.pre = 1; r.post = 1; r.acc = 1;
         return;
@@ -211,6 +212,7 @@ export class Game {
       if (sw.active) this.finishSwing(sw);
       sw.start(s, o, Math.abs(side));
       sw.mult = mult;
+      sw.most = most;
       sw.hand = hand;
     } else if (!ok && h.bad >= 0) {
       o.state = 4;
@@ -238,6 +240,7 @@ export class Game {
     const o = sw.note;
     const points = pointsFor(o, sw.pre, sw.post, sw.dist);
     this.score += points * sw.mult;
+    this.maxScore += sw.most;
     const T = this.tally;
     T.accSum += 15 * (1 - Math.min(1, sw.dist / 0.3)); T.accN++;
     if (!o.arcTail && !o.arcHead && !o.chain) { T.preSum += sw.pre; T.postSum += sw.post; T.swingN++; }
