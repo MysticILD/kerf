@@ -1,11 +1,9 @@
 // What the board shows: song list, settings, keyboard, pause, results and the sound check.
 import { W, H, BIG } from './panel.js';
-import { LEFT, RIGHT } from '../view/colors.js';
 import { settings, bestOf } from '../settings.js';
 import { cover, coverNow } from '../beatsaver.js';
 
 const PAD = 64;
-const GREY = '#a9acb1';
 
 export const diffName = (d) => (d.name === 'ExpertPlus' ? 'Expert+' : d.name);
 const MODES = { Standard: 'Standard', OneSaber: 'One saber', NoArrows: 'No arrows', '90Degree': '90°', '360Degree': '360°', Lawless: 'Lawless', Legacy: 'Legacy' };
@@ -13,50 +11,44 @@ export const modeName = (m) => MODES[m] || m;
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 
-// A block of colour with the blade's line through it. The two halves are the two hands.
-function cutBlock(p, x, y, w, h, label, size, id, act) {
-  const { c } = p;
-  const lean = h * 0.42;
-  const gap = Math.max(6, h * 0.07);
-  const drop = h * 0.045;
-  p.type(size, 800, BIG);
-  const mid = Math.max(x + w * 0.5, x + w * 0.05 + c.measureText(label).width + lean / 2 + gap + 14);
-  c.fillStyle = LEFT;
-  c.beginPath();
-  c.moveTo(x, y - drop); c.lineTo(mid + lean / 2 - gap / 2, y - drop); c.lineTo(mid - lean / 2 - gap / 2, y + h - drop); c.lineTo(x, y + h - drop);
-  c.fill();
-  c.fillStyle = RIGHT;
-  c.beginPath();
-  c.moveTo(mid + lean / 2 + gap / 2, y + drop); c.lineTo(x + w, y + drop); c.lineTo(x + w, y + h + drop); c.lineTo(mid - lean / 2 + gap / 2, y + h + drop);
-  c.fill();
-  p.text(label, x + w * 0.05, y + h * 0.5 + size * 0.34 - drop, { size, weight: 800, face: BIG });
-  if (act) p.area(id, x, y - drop, w, h + drop * 2, act);
-}
-
-function plain(p, id, label, x, y, w, h, act, { on = false, size = 38, align = 'center' } = {}) {
-  p.rect(x, y, w, h, on ? '#fff' : '#26282b');
-  p.text(label, align === 'center' ? x + w / 2 : x + 24, y + h / 2 + size * 0.35, { size, weight: 700, align, color: on ? '#000' : '#fff', max: w - 24 });
+// The one thing you most likely came to press.
+function main(p, id, label, x, y, w, h, size, act) {
+  p.rect(x, y, w, h, p.theme.main, p.theme.round);
+  p.text(label, x + w / 2, y + h * 0.5 + size * 0.345, { size, weight: 800, face: BIG, align: 'center', color: p.theme.onMain });
   p.area(id, x, y, w, h, act);
 }
 
-function art(p, img, x, y, s, seed) {
+function plain(p, id, label, x, y, w, h, act, { on = false, size = 38 } = {}) {
+  const T = p.theme;
+  p.rect(x, y, w, h, on ? T.main : T.tile, T.round * 0.7);
+  p.text(label, x + w / 2, y + h / 2 + size * 0.35, { size, weight: 700, align: 'center', color: on ? T.onMain : T.ink, max: w - 24 });
+  p.area(id, x, y, w, h, act);
+}
+
+// Song art, cropped to fit.
+function art(p, img, x, y, w, h, seed) {
   const { c } = p;
-  if (img) { c.drawImage(img, x, y, s, s); return; }
-  // No picture yet: stripes, turned by the song's own key.
-  const a = (parseInt((seed || '0').slice(0, 6), 16) || 0) % 180;
   c.save();
-  c.beginPath(); c.rect(x, y, s, s); c.clip();
-  c.fillStyle = '#26282b'; c.fillRect(x, y, s, s);
-  c.translate(x + s / 2, y + s / 2);
-  c.rotate((a * Math.PI) / 180);
-  c.fillStyle = '#4a4d52';
-  for (let i = -s; i < s; i += s / 5) c.fillRect(-s, i, s * 2, s / 10);
+  c.beginPath(); c.roundRect(x, y, w, h, p.theme.round * 0.7); c.clip();
+  if (img) {
+    const iw = img.width, ih = img.height;
+    const k = Math.max(w / iw, h / ih);
+    c.drawImage(img, x + (w - iw * k) / 2, y + (h - ih * k) / 2, iw * k, ih * k);
+  } else {
+    // No picture yet: a plain tile with one cut through it, turned by the song's own key.
+    c.fillStyle = p.theme.tile; c.fillRect(x, y, w, h);
+    const a = ((((parseInt((seed || '0').slice(0, 6), 16) || 0) % 120) - 60) * Math.PI) / 180;
+    c.translate(x + w / 2, y + h / 2);
+    c.rotate(a);
+    c.fillStyle = p.theme.on;
+    c.fillRect(0, -w - h, w + h, (w + h) * 2);
+  }
   c.restore();
 }
 
 function loading(p, x, y, w, h, k) {
-  p.rect(x, y, w, h, '#26282b');
-  if (k !== null) p.rect(x, y, w * k, h, '#fff');
+  p.rect(x, y, w, h, p.theme.tile, p.theme.round);
+  if (k > 0) p.rect(x, y, w * k, h, p.theme.main, p.theme.round);
 }
 
 // Stripes set as close together as the notes come: one bar for every note in a second and a half.
@@ -91,25 +83,23 @@ function top(p, app) {
     const on = app.tab === id && !app.query && app.view === 'songs';
     p.type(42, 700);
     const w = p.c.measureText(label).width;
-    p.text(label, x, 114, { size: 42, weight: 700, color: on ? '#fff' : GREY });
-    if (on) p.rect(x, 130, w, 6, '#fff');
+    p.text(label, x, 114, { size: 42, weight: 700, color: on ? p.theme.ink : p.theme.dim });
+    if (on) p.rect(x, 130, w, 6, p.theme.ink);
     p.area(`tab-${id}`, x, 66, w, 74, () => app.setTab(id), 14);
     x += w + 52;
   }
   const s = 1330;
-  p.c.strokeStyle = app.query ? '#fff' : '#6c6f75';
-  p.c.lineWidth = 3;
-  p.c.strokeRect(s, 62, 300, 74);
-  p.text(app.query || 'Search', s + 24, 113, { size: 40, weight: 500, color: app.query ? '#fff' : GREY, max: app.query ? 200 : 250 });
+  p.rect(s, 62, 300, 74, app.query ? p.theme.on : p.theme.tile, p.theme.round * 0.7);
+  p.text(app.query || 'Search', s + 24, 113, { size: 40, weight: 500, color: app.query ? p.theme.ink : p.theme.dim, max: app.query ? 200 : 250 });
   p.area('search', s, 62, 300, 74, () => app.openKeys());
   if (app.query) {
     p.text('×', s + 268, 116, { size: 52, weight: 500, align: 'center' });
     p.area('unsearch', s + 236, 62, 64, 74, () => app.search(''));
   }
   const on = app.view === 'settings';
-  p.text('Settings', W - PAD, 114, { size: 42, weight: 700, align: 'right', color: on ? '#fff' : GREY });
+  p.text('Settings', W - PAD, 114, { size: 42, weight: 700, align: 'right', color: on ? p.theme.ink : p.theme.dim });
   p.area('settings', W - PAD - 160, 66, 160, 74, () => app.show(on ? 'songs' : 'settings'), 8);
-  if (on) p.rect(W - PAD - 160, 130, 160, 6, '#fff');
+  if (on) p.rect(W - PAD - 160, 130, 160, 6, p.theme.ink);
 }
 
 export function songs(p, app) {
@@ -123,24 +113,23 @@ export function songs(p, app) {
     p.wrap(app.message, x, y0 + 80, 60, w - 60, 3, { size: 48, weight: 500 });
     if (app.retry) plain(p, 'retry', 'Try again', x, y0 + 270, 280, 84, app.retry);
   }
-  if (app.busy && !list.length) for (let i = 0; i < 6; i++) p.rect(x, y0 + i * rh, w, rh - 12, '#111214');
+  if (app.busy && !list.length) for (let i = 0; i < 6; i++) p.rect(x, y0 + i * rh, w, rh - 12, p.theme.tile, p.theme.round * 0.7);
   list.forEach((s, i) => {
     const y = y0 + i * rh;
     const on = app.song && app.song.hash === s.hash;
-    if (on) p.rect(x, y, w, rh - 12, '#fff');
-    art(p, cover(s.cover, () => p.refresh()) || coverNow(s.hash), x, y, rh - 12, s.hash);
-    const ink = on ? '#000' : '#fff';
-    p.text(s.title, x + rh + 16, y + 70, { size: 66, weight: 800, face: BIG, color: ink, max: w - rh - 170 });
-    p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x + rh + 16, y + 118, { size: 33, color: on ? '#333' : GREY, max: w - rh - 50 });
-    p.text(clock(s.length), x + w - 24, y + 66, { size: 38, weight: 500, align: 'right', color: ink });
+    if (on) p.rect(x, y, w, rh - 12, p.theme.on, p.theme.round * 0.7);
+    art(p, cover(s.cover, () => p.refresh()) || coverNow(s.hash), x, y, rh - 12, rh - 12, s.hash);
+    p.text(s.title, x + rh + 16, y + 70, { size: 64, weight: 800, face: BIG, max: w - rh - 170 });
+    p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x + rh + 16, y + 118, { size: 33, color: p.theme.dim, max: w - rh - 50 });
+    p.text(clock(s.length), x + w - 24, y + 66, { size: 38, weight: 500, align: 'right' });
     p.area(`song-${s.hash}`, x, y, w, rh - 12, () => app.pick(s));
   });
   // Pages
   const bx = x + w + 20;
   const arrow = (id, y, up, can) => {
     const { c } = p;
-    p.rect(bx, y, 72, 220, can ? '#26282b' : '#0f1011');
-    c.strokeStyle = can ? '#fff' : '#3a3c40';
+    if (can) p.rect(bx, y, 72, 220, p.theme.tile, p.theme.round * 0.7);
+    c.strokeStyle = can ? p.theme.ink : p.theme.on;
     c.lineWidth = 9;
     c.beginPath();
     const m = y + 110;
@@ -161,20 +150,23 @@ function detail(p, app, x) {
   const s = app.song;
   const w = W - PAD - x;
   let y = 190;
-  art(p, cover(s.cover, () => p.refresh()) || coverNow(s.hash), x, y, 230, s.hash);
-  p.text(clock(s.length), x + 256, y + 40, { size: 40, weight: 700 });
-  p.text(`${Math.round(s.bpm)} bpm`, x + 256, y + 90, { size: 40, weight: 500 });
-  if (app.tab === 'saved' && !app.query) {
-    p.text('Delete', x + 256, y + 218, { size: 36, weight: 700, color: GREY });
-    p.area('delete', x + 256, y + 180, 110, 50, () => app.forget(s), 10);
-  }
-  y += 306;
-  const n = p.wrap(s.title, x, y, 78, w, 2, { size: 84, weight: 800, face: BIG });
-  y += n * 78 - 22;
-  p.text(s.artist, x, y, { size: 38, max: w });
+  const n = p.wrap(s.title, 0, -900, 78, w, 2, { size: 84, weight: 800, face: BIG });
+  const modeRow = new Set(s.diffs.map((d) => d.mode)).size > 1;
+  const count = s.diffs.filter((d) => d.mode === app.mode).length;
+  // The picture takes whatever height the text and the difficulties leave.
+  const tall = Math.max(150, Math.min(360, 772 - n * 78 - 80 - (modeRow ? 62 : 0) - count * 70 - 30));
+  art(p, cover(s.cover, () => p.refresh()) || coverNow(s.hash), x, y, w, tall, s.hash);
+  y += tall + 78;
+  p.wrap(s.title, x, y, 78, w, 2, { size: 84, weight: 800, face: BIG });
+  y += n * 78 - 28;
+  p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x, y, { size: 34, color: p.theme.dim, max: w });
   y += 48;
-  p.text(`Mapped by ${s.mapper}`, x, y, { size: 34, color: GREY, max: w });
-  y += 34;
+  p.text(`${clock(s.length)}, ${Math.round(s.bpm)} bpm`, x, y, { size: 34, color: p.theme.dim });
+  if (app.tab === 'saved' && !app.query) {
+    p.text('Delete', x + w, y, { size: 34, weight: 700, align: 'right' });
+    p.area('delete', x + w - 110, y - 36, 110, 50, () => app.forget(s), 10);
+  }
+  y += 28;
   const modes = [...new Set(s.diffs.map((d) => d.mode))];
   if (modes.length > 1) {
     let mx = x;
@@ -182,8 +174,8 @@ function detail(p, app, x) {
       p.type(34, 700);
       const mw = p.c.measureText(modeName(m)).width;
       const on = m === app.mode;
-      p.text(modeName(m), mx, y + 32, { size: 34, weight: 700, color: on ? '#fff' : GREY });
-      if (on) p.rect(mx, y + 42, mw, 4, '#fff');
+      p.text(modeName(m), mx, y + 32, { size: 34, weight: 700, color: on ? p.theme.ink : p.theme.dim });
+      if (on) p.rect(mx, y + 42, mw, 4, p.theme.ink);
       p.area(`mode-${m}`, mx, y, mw, 50, () => app.setMode(m), 8);
       mx += mw + 34;
     }
@@ -195,25 +187,25 @@ function detail(p, app, x) {
   ds.forEach((d, i) => {
     const dy = y + i * dh;
     const on = app.diff === d;
-    if (on) p.rect(x, dy, w, dh - 6, '#fff');
-    const ink = on ? '#000' : '#fff';
+    if (on) p.rect(x, dy, w, dh - 6, p.theme.on, p.theme.round * 0.6);
+    const ink = on ? p.theme.ink : p.theme.dim;
     p.text(diffName(d), x + 18, dy + dh / 2 + 10, { size: Math.min(40, dh * 0.56), weight: 700, color: ink });
     if (d.nps) {
-      density(p, d.nps, x + 190, dy + 12, w - 330, dh - 30, on ? '#000' : '#7d8086');
+      density(p, d.nps, x + 190, dy + 12, w - 330, dh - 30, on ? p.theme.ink : p.theme.on);
       p.text(`${d.nps.toFixed(1)}/s`, x + w - 18, dy + dh / 2 + 10, { size: Math.min(36, dh * 0.5), weight: 500, align: 'right', color: ink });
     }
     p.area(`diff-${i}`, x, dy, w, dh - 6, () => app.setDiff(d));
   });
   const b = app.diff && bestOf(s, app.diff);
-  if (b) p.text(`Best ${thousands(b.score)}, ${(b.percent * 100).toFixed(1)}%${b.full ? ', full combo' : ''}`, x, bottom - 20, { size: 32, color: GREY });
+  if (b) p.text(`Best ${thousands(b.score)}, ${(b.percent * 100).toFixed(1)}%${b.full ? ', full combo' : ''}`, x, bottom - 20, { size: 32, color: p.theme.dim });
   if (app.load) {
     loading(p, x, bottom, w, 118, app.load.part);
     p.text(app.load.text, x + w / 2, bottom - 20, { size: 34, align: 'center' });
   } else if (app.diff) {
     if (app.canPlay) {
-      cutBlock(p, x, bottom, w - 180, 112, 'Play', 104, 'play', () => app.play());
+      main(p, 'play', 'Play', x, bottom, w - 180, 112, 88, () => app.play());
       plain(p, 'watch', 'Watch', x + w - 160, bottom, 160, 112, () => app.play({ watch: true }), { size: 42 });
-    } else cutBlock(p, x, bottom, w, 112, 'Watch', 104, 'watch', () => app.play({ watch: true }));
+    } else main(p, 'watch', 'Watch', x, bottom, w, 112, 88, () => app.play({ watch: true }));
   }
 }
 
@@ -232,7 +224,7 @@ export function settingsScreen(p, app) {
     null,
     ['Frame rate', `${S.rate}`, cycle('rate', app.rates)],
     ['Sharpness', pct(S.sharp), cycle('sharp', [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4])],
-    ['Arena', S.arena === 'moving' ? 'Moves' : 'Still', cycle('arena', ['moving', 'still'])],
+    ['Lights', S.arena === 'moving' ? 'Follow the song' : 'Still', cycle('arena', ['moving', 'still'])],
   ];
   const right = [
     ['Saber tilt', `${S.angle}°`, step('angle', 1, -60, 90)],
@@ -243,6 +235,7 @@ export function settingsScreen(p, app) {
       S.height = +Math.min(2.4, Math.max(1, (S.height || app.measured || 1.8) + dir * 0.01)).toFixed(2);
       app.changed('height');
     }],
+    ['Place', { hall: 'Hall', shore: 'Pier' }[S.look], cycle('look', ['hall', 'shore'])],
     ['No fail', S.noFail ? 'On' : 'Off', cycle('noFail', [false, true])],
     ['Left-handed charts', S.mirror ? 'On' : 'Off', cycle('mirror', [false, true])],
   ];
@@ -261,17 +254,14 @@ export function settingsScreen(p, app) {
   });
   col(left, PAD, 860, 'l');
   col(right, 1000, 856, 'r');
-  if (S.height) plain(p, 'autoheight', 'Measure my height', 1416, 200 + 7 * 106, 440, 78, () => { S.height = 0; app.changed('height'); }, { size: 36 });
+  if (S.height) plain(p, 'autoheight', 'Measure my height', 1416, 200 + 8 * 106 + 16, 440, 78, () => { S.height = 0; app.changed('height'); }, { size: 36 });
   plain(p, 'defaults', 'Reset all', PAD, H - 130, 240, 78, () => app.resetSettings(), { size: 36 });
 }
 
 const ROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 export function keys(p, app) {
-  const { c } = p;
-  c.strokeStyle = '#fff';
-  c.lineWidth = 3;
-  c.strokeRect(PAD, 70, W - PAD * 2 - 420, 120);
-  p.text(app.typed || 'Song, artist, mapper or map key', PAD + 36, 152, { size: 64, weight: 500, color: app.typed ? '#fff' : '#8a8d93', max: W - PAD * 2 - 500 });
+  p.rect(PAD, 70, W - PAD * 2 - 420, 120, p.theme.tile, p.theme.round);
+  p.text(app.typed || 'Song, artist, mapper or map key', PAD + 36, 152, { size: 64, weight: 500, color: app.typed ? p.theme.ink : p.theme.dim, max: W - PAD * 2 - 500 });
   plain(p, 'cancel', 'Cancel', W - PAD - 390, 70, 390, 120, () => app.show('songs'), { size: 52 });
   ROWS.forEach((r, i) => {
     const kw = 164;
@@ -286,12 +276,12 @@ export function keys(p, app) {
 
 export function pause(p, app) {
   const s = app.song;
-  art(p, coverNow(s.hash) || cover(s.cover, () => p.refresh()), PAD, 190, 520, s.hash);
+  art(p, coverNow(s.hash) || cover(s.cover, () => p.refresh()), PAD, 190, 520, 520, s.hash);
   const x = 660;
   const n = p.wrap(s.title, x, 290, 128, W - x - PAD, 2, { size: 138, weight: 800, face: BIG });
-  p.text(`${diffName(app.diff)}, ${clock(Math.max(0, app.t))} of ${clock(s.length)}`, x, 290 + n * 128 - 40, { size: 48, color: GREY });
+  p.text(`${diffName(app.diff)}, ${clock(Math.max(0, app.t))} of ${clock(s.length)}`, x, 290 + n * 128 - 40, { size: 48, color: p.theme.dim });
   if (!app.waiting) {
-    cutBlock(p, PAD, 880, 700, 160, 'Resume', 140, 'resume', () => app.resume());
+    main(p, 'resume', 'Resume', PAD, 880, 700, 160, 112, () => app.resume());
     plain(p, 'again', 'Start over', 800, 880, 500, 160, () => app.again(), { size: 56 });
     plain(p, 'quit', 'Leave', 1330, 880, W - PAD - 1330, 160, () => app.leave(), { size: 56 });
   }
@@ -303,11 +293,11 @@ export function results(p, app) {
   p.text(r.failed ? 'Failed' : r.rank, PAD - 6, 400, { size: r.failed ? 250 : 400, weight: 800, face: BIG });
   const x = 860;
   const n = p.wrap(s.title, x, 170, 92, W - x - PAD, 2, { size: 100, weight: 800, face: BIG });
-  p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x, 140 + n * 92, { size: 38, color: GREY, max: W - x - PAD });
+  p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x, 140 + n * 92, { size: 38, color: p.theme.dim, max: W - x - PAD });
   p.text(diffName(app.diff), x, 200 + n * 92, { size: 44, weight: 700 });
   p.text(thousands(r.score), PAD, 560, { size: 130, weight: 800, face: BIG });
   p.text(`${(r.percent * 100).toFixed(1)}%`, PAD, 640, { size: 60, weight: 500 });
-  if (r.newBest) p.text('New best', PAD + 220, 640, { size: 48, weight: 700, color: '#ffc21f' });
+  if (r.newBest) p.text('New best', PAD + 220, 640, { size: 48, weight: 700, color: p.theme.main });
 
   const rows = [
     ['Cut', `${r.cut} of ${r.total}`],
@@ -318,17 +308,17 @@ export function results(p, app) {
   if (r.bomb) rows.push(['Bombs hit', String(r.bomb)]);
   rows.forEach(([a, b], i) => {
     const y = 510 + i * 64;
-    p.text(a, x, y, { size: 42, color: GREY });
+    p.text(a, x, y, { size: 42, color: p.theme.dim });
     p.text(b, x + 330, y, { size: 42, weight: 700 });
   });
   // How the average cut was earned, drawn as the swing it was.
   if (r.swingN) {
     const bx = 1440;
     const bar = (label, v, max, y) => {
-      p.text(label, bx, y, { size: 36, color: GREY });
+      p.text(label, bx, y, { size: 36, color: p.theme.dim });
       p.text(`${v.toFixed(1)} of ${max}`, W - PAD, y, { size: 36, weight: 700, align: 'right' });
-      p.rect(bx, y + 16, W - PAD - bx, 14, '#26282b');
-      p.rect(bx, y + 16, ((W - PAD - bx) * v) / max, 14, '#fff');
+      p.rect(bx, y + 16, W - PAD - bx, 14, p.theme.tile);
+      p.rect(bx, y + 16, ((W - PAD - bx) * v) / max, 14, p.theme.ink);
     };
     bar('Wind-up', r.pre * 70, 70, 510);
     bar('Follow-through', r.post * 30, 30, 606);
@@ -338,7 +328,7 @@ export function results(p, app) {
     const ms = Math.round(r.early * 1000);
     p.text(ms === 0 ? 'On average you cut right on the beat' : `On average you cut ${Math.abs(ms)} ms ${ms < 0 ? 'before' : 'after'} the beat`, PAD, 850, { size: 40 });
   }
-  cutBlock(p, PAD, 930, 700, 150, 'Play again', 124, 'again', () => app.again());
+  main(p, 'again', 'Play again', PAD, 930, 700, 150, 104, () => app.again());
   plain(p, 'songs', 'Songs', 800, 930, 420, 150, () => app.leave(), { size: 56 });
 }
 
@@ -348,7 +338,7 @@ export function sync(p, app) {
   p.wrap('Tap the trigger on every tick you hear.', PAD, 260, 60, 1200, 2, { size: 48 });
   p.text(`${settings.audioOffset > 0 ? '+' : ''}${settings.audioOffset} ms`, PAD, 560, { size: 260, weight: 800, face: BIG });
   const n = y.taps.length;
-  for (let i = 0; i < 16; i++) p.rect(PAD + i * 60, 640, 44, 44, i < n ? '#fff' : '#26282b');
+  for (let i = 0; i < 16; i++) p.rect(PAD + i * 60, 640, 44, 44, i < n ? p.theme.main : p.theme.tile);
   if (y.result !== null) p.text(y.result, PAD, 780, { size: 48 });
   plain(p, 's-', '−', 1180, 380, 140, 140, () => app.nudge(-5), { size: 80 });
   plain(p, 's+', '+', 1340, 380, 140, 140, () => app.nudge(5), { size: 80 });

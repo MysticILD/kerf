@@ -2,11 +2,16 @@
 import { launch } from './browser.mjs';
 import './tour-songs.mjs';
 const { page, log, close } = await launch();
+const look = process.env.LOOK || 'hall';
+await page.evaluate((l) => { kerf.settings.look = l; kerf.setLook(); }, look);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const shot = (n) => page.screenshot({ path: `shots/${n}.png` });
+// Frames are drawn by hand here: drawing without pause is slow without a graphics card.
+const hold = jobs => jobs.includes('screens');
+const shot = async (n) => { if (hold(jobs)) await page.evaluate(() => { kerf.renderer.setAnimationLoop(null); let t = performance.now(); for (let i = 0; i < 40; i++) { const r = kerf.renderer.render; if (i < 39) kerf.renderer.render = () => {}; kerf.frame(t += 30, null); kerf.renderer.render = r; } }); await page.screenshot({ path: `shots/${look}-${n}.png` }); };
 const jobs = process.argv.slice(2);
 if (!jobs.length || jobs.includes('screens')) {
-  await wait(300); await shot('t-songs');
+  await wait(1500); await shot('t-songs');
+  await page.evaluate(() => kerf.show('settings')); await wait(300); await shot('t-settings'); await page.evaluate(() => kerf.show('songs'));
   await page.evaluate(() => kerf.openKeys()); await page.keyboard.type('bad'); await wait(300); await shot('t-keys');
   await page.keyboard.press('Enter'); await wait(500); await shot('t-search');
   await page.evaluate(() => kerf.search('zzz')); await wait(500); await shot('t-none');
@@ -23,7 +28,7 @@ const play = async (title, d, t, n) => {
   await page.evaluate((title, d, t) => { kerf.pick(kerf.list.find((s) => s.title.startsWith(title))); kerf.setDiff(kerf.song.diffs[d]); const g = kerf.go.bind(kerf); kerf.go = function () { delete this.go; this.from = t - 3; this.game.reset(t - 3); g(); }; kerf.play({ watch: true }); }, title, d, t);
   await page.waitForFunction('kerf.state === "playing" || kerf.message', { timeout: 30000 });
   for (let i = 0; i < 2; i++) { await page.waitForFunction(`kerf.t > ${t + i * 0.5}`, { timeout: 30000 }); await shot(`${n}-${i}`); }
-  console.log(n, await page.evaluate(() => JSON.stringify([kerf.message, kerf.t, kerf.game?.tally.cut, kerf.hall.own])));
+  console.log(n, await page.evaluate(() => JSON.stringify([kerf.message, kerf.t, kerf.game?.tally.cut, kerf.stage.own])));
   await page.evaluate(() => kerf.leave());
 };
 if (!jobs.length || jobs.includes('play')) {

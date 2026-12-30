@@ -9,7 +9,16 @@ const HEIGHT = (WIDTH * H) / W;
 export const BIG = '"Sofia Sans Extra Condensed", "Noto Sans CJK JP", "Noto Sans CJK KR", sans-serif';
 export const TEXT = '"Sofia Sans", "Noto Sans CJK JP", "Noto Sans CJK KR", sans-serif';
 
+// The board is dark glass, so the place behind it shows through a little.
+export const THEMES = {
+  hall: { glass: 'rgba(5,5,6,0.92)', ink: '#f4f4f2', dim: '#a9aaac', tile: 'rgba(255,255,255,0.09)', on: 'rgba(255,255,255,0.17)', main: '#f4f4f2', onMain: '#000', round: 0 },
+  shore: { glass: 'rgba(3,12,17,0.93)', ink: '#fff6ea', dim: '#b0b7b6', tile: 'rgba(255,238,214,0.1)', on: 'rgba(255,238,214,0.2)', main: '#ffb15c', onMain: '#1c0e00', round: 18 },
+};
+
 export class Panel {
+  look = 'hall';
+  get theme() { return THEMES[this.look]; }
+
   constructor(scene, renderer) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = W;
@@ -20,7 +29,7 @@ export class Panel {
     this.tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     this.tex.minFilter = THREE.LinearMipmapLinearFilter;
     this.group = new THREE.Group();
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, HEIGHT), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false }));
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(WIDTH, HEIGHT), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false, transparent: true, depthWrite: false }));
     this.mesh.renderOrder = 10;
     this.group.add(this.mesh);
     // Hover is a frame of its own, so that pointing around never redraws the board.
@@ -44,6 +53,8 @@ export class Panel {
   set visible(v) { this.group.visible = v; if (!v) this.over(null); }
   get visible() { return this.group.visible; }
 
+  setLook(look) { this.look = look; }
+
   refresh() { this.dirty = true; }
 
   draw() {
@@ -52,11 +63,9 @@ export class Panel {
     this.areas.length = 0;
     const { c } = this;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.fillStyle = '#000';
-    c.fillRect(0, 0, W, H);
-    c.strokeStyle = '#4a4d52';
-    c.lineWidth = 8;
-    c.strokeRect(0, 0, W, H);
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = this.theme.glass;
+    c.beginPath(); c.roundRect(0, 0, W, H, this.theme.round * 2.4); c.fill();
     this.screen(this);
     this.tex.needsUpdate = true;
     const id = this.hover?.id;
@@ -107,7 +116,7 @@ export class Panel {
   // Drawing helpers
   type(size, weight = 500, face = TEXT) { this.c.font = `${weight} ${size}px ${face}`; }
 
-  text(s, x, y, { size = 36, weight = 500, face = TEXT, color = '#fff', align = 'left', max = 0 } = {}) {
+  text(s, x, y, { size = 36, weight = 500, face = TEXT, color = this.theme.ink, align = 'left', max = 0 } = {}) {
     const { c } = this;
     this.type(size, weight, face);
     c.fillStyle = color;
@@ -143,5 +152,10 @@ export class Panel {
     return out.length;
   }
 
-  rect(x, y, w, h, color) { this.c.fillStyle = color; this.c.fillRect(x, y, w, h); }
+  rect(x, y, w, h, color, round = 0) {
+    const { c } = this;
+    c.fillStyle = color;
+    if (!round) { c.fillRect(x, y, w, h); return; }
+    c.beginPath(); c.roundRect(x, y, w, h, Math.min(round, w / 2, h / 2)); c.fill();
+  }
 }

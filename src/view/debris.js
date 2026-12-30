@@ -1,10 +1,11 @@
 // A cut block falls apart along the very plane the blade went through, with sparks along the edge.
 // Halves are clipped once on the CPU and then move on the GPU.
 import * as THREE from 'three';
-import { HANDS } from './colors.js';
+import { BLOCK, KIND, buildShapes, surfaceCode } from './notes.js';
+import { SHOW, U } from './shared.js';
 
-const VERTS = 24000;
-const LIFE = 0.45;
+const VERTS = 72000;
+const LIFE = 0.5;
 const SPARKS = 1536;
 
 const q = new THREE.Quaternion();
@@ -12,12 +13,58 @@ const n = new THREE.Vector3();
 const qi = new THREE.Quaternion();
 const m4 = new THREE.Matrix4();
 
+const material = (look) => new THREE.ShaderMaterial({
+  uniforms: { ...U },
+  vertexShader: /* glsl */ `
+    uniform float time;
+    attribute vec3 info; attribute vec3 origin; attribute vec3 vel; attribute vec4 axis; attribute vec4 inner; attribute vec3 innerN;
+    varying vec3 vP; varying vec3 vN; varying vec3 vNW; varying vec3 vW; varying vec3 vV; varying vec4 vI; varying float vMirror;
+    vec3 turn(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
+    void main() {
+      float age = time - info.z;
+      vI = vec4(info.xy, age, inner.w); vP = inner.xyz; vN = innerN; vNW = normal; vW = vec3(0.0); vV = vec3(0.0); vMirror = modelMatrix[1][1];
+      if (age < 0.0 || age > ${LIFE.toFixed(2)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      float a = axis.w * age;
+      float size = 1.0 - smoothstep(0.05, ${LIFE.toFixed(2)}, age);
+      vW = origin + turn(position, axis.xyz, a) * size + vel * age + vec3(0.0, -7.0, 0.0) * age * age;
+      vNW = turn(normal, axis.xyz, a);
+      vV = vec3(cameraPosition.x, cameraPosition.y * vMirror, cameraPosition.z) - vW;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(vW, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    precision highp float;
+    varying vec3 vP; varying vec3 vN; varying vec3 vNW; varying vec3 vW; varying vec3 vV; varying vec4 vI; varying float vMirror;
+    ${surfaceCode(look)}
+    void main() {
+      if (vW.y < 0.0) discard;
+      vec3 col = vI.y < 0.5 ? hands[0] : hands[1];
+      vec3 N = normalize(vNW), V = normalize(vV);
+      vec3 c;
+      if (vI.x > 1.5) {
+        // The cut face: a painted skin around a core that is still hot from the blade.
+        vec3 h = vI.w > 2.5 ? vec3(0.43, 0.105, 0.43) : vec3(0.5, vI.w > 1.5 ? 0.36 : 0.5, 0.5);
+        vec3 e = h * ${BLOCK.toFixed(3)} - abs(vP - vec3(0.0, vI.w > 1.5 && vI.w < 2.5 ? ${(BLOCK * 0.14).toFixed(4)} : 0.0, 0.0));
+        float skin = min(min(e.x, e.y), e.z);
+        float w = fwidth(skin) + 0.0005;
+        float heat = exp(-vI.z * 11.0);
+        // The blade leaves fine marks across the face it cut.
+        float marks = texture2D(noise, vec2(vP.x + vP.z, vP.y - vP.z * 0.7) * vec2(0.8, 3.0)).b;
+        ${look === 'hall' ? `
+        c = mix(vec3(0.05), col, 0.3) * (0.25 + 0.3 * N.y + 0.9 * marks * marks) + env(reflect(-V, N), 0.3) * 0.12 * marks + (col * 1.7 * marks + vec3(0.5) * heat * heat) * heat;
+        c = mix(col * 0.9, c, smoothstep(0.016 - w, 0.016 + w, skin));` : `
+        c = col * (0.2 + 0.7 * marks * marks + 1.2 * heat * marks) + vec3(0.5) * heat * heat * heat + env(reflect(-V, N), 0.02) * 0.25;
+        c += col * 1.4 * smoothstep(0.03, 0.0, skin);`}
+      } else c = surface(vP, normalize(vN), N, V, vW, col, vI.w);
+      if (vMirror < 0.0) c *= exp(-vW.y * 0.55);
+      gl_FragColor = vec4(c, 1.0);
+      ${SHOW}
+    }`,
+});
+
 export class Debris {
-  constructor(scene, shapes) {
+  constructor(scene, mirror) {
     this.shapes = {};
-    for (const [k, g] of Object.entries(shapes)) {
-      this.shapes[k] = { pos: g.attributes.position.array, nor: g.attributes.normal.array, part: g.attributes.part.array };
-    }
+    for (const [k, g] of Object.entries(buildShapes(1))) this.shapes[k] = { pos: g.attributes.position.array, nor: g.attributes.normal.array, kind: KIND[k] };
     const g = new THREE.BufferGeometry();
     const attr = (name, size) => {
       const a = new THREE.BufferAttribute(new Float32Array(VERTS * size), size).setUsage(THREE.DynamicDrawUsage);
@@ -26,47 +73,23 @@ export class Debris {
     };
     this.a = {
       position: attr('position', 3), normal: attr('normal', 3), info: attr('info', 3), // part, hand, birth
+      inner: attr('inner', 4), innerN: attr('innerN', 3), // place and normal in the whole block, and which block
       origin: attr('origin', 3), vel: attr('vel', 3), axis: attr('axis', 4),
     };
     this.a.info.array.fill(-100);
     this.head = 0;
-    this.mat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, colA: { value: HANDS[0] }, colB: { value: HANDS[1] } },
-      vertexShader: /* glsl */ `
-        uniform float time;
-        attribute vec3 info; attribute vec3 origin; attribute vec3 vel; attribute vec4 axis;
-        varying vec3 vN; varying float vPart; varying float vHand; varying float vAge;
-        vec3 turn(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
-        void main() {
-          float age = time - info.z;
-          vPart = info.x; vHand = info.y; vAge = age;
-          if (age < 0.0 || age > ${LIFE.toFixed(2)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-          float a = axis.w * age;
-          float size = 1.0 - smoothstep(0.03, ${LIFE.toFixed(2)}, age);
-          vec3 p = origin + turn(position, axis.xyz, a) * size + vel * age + vec3(0.0, -7.0, 0.0) * age * age;
-          vN = turn(normal, axis.xyz, a);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        precision mediump float;
-        uniform vec3 colA; uniform vec3 colB;
-        varying vec3 vN; varying float vPart; varying float vHand; varying float vAge;
-        void main() {
-          vec3 c = vHand < 0.5 ? colA : colB;
-          float l = 0.58 + 0.42 * max(0.0, dot(normalize(vN), vec3(0.12, 0.62, 0.77)));
-          vec3 col = c * l * l;
-          // The inside of the block is hot when it opens and cools as it falls.
-          if (vPart > 1.5) col = mix(vec3(1.0), c * 1.25, smoothstep(0.0, 0.14, vAge));
-          else if (vPart > 0.5) col = vec3(1.0);
-          gl_FragColor = vec4(col, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.mesh = new THREE.Mesh(g, this.mat);
-    this.mesh.frustumCulled = false;
+    this.born = -9;
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+    this.twin = new THREE.Mesh(g, this.mesh.material);
+    this.mesh.frustumCulled = this.twin.frustumCulled = false;
     scene.add(this.mesh);
+    mirror.add(this.twin);
     this.makeSparks(scene);
-    this.tmp = [];
+  }
+
+  setLook(look) {
+    this.mesh.material.dispose();
+    this.mat = this.mesh.material = this.twin.material = material(look);
   }
 
   makeSparks(scene) {
@@ -83,7 +106,7 @@ export class Debris {
     this.sparkHead = 0;
     this.sparkMat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { time: { value: 0 }, colA: { value: HANDS[0] }, colB: { value: HANDS[1] } },
+      uniforms: { ...U },
       vertexShader: /* glsl */ `
         uniform float time; attribute vec4 from; attribute vec4 dir; varying float vK; varying float vHand; varying float vX;
         void main() {
@@ -97,15 +120,15 @@ export class Debris {
           vec4 b = modelViewMatrix * vec4(from.xyz + dir.xyz * drag + g * age * age, 1.0);
           vec2 d = b.xy - a.xy; float m = length(d); vec2 side = m > 0.0001 ? vec2(-d.y, d.x) / m : vec2(0.0, 1.0);
           vec4 p = mix(a, b, position.x);
-          p.xy += side * position.y * 0.0042 * (1.0 - vK * 0.6);
+          p.xy += side * position.y * 0.003 * (1.0 - vK * 0.6);
           gl_Position = projectionMatrix * p;
         }`,
       fragmentShader: /* glsl */ `
-        precision mediump float; uniform vec3 colA; uniform vec3 colB; varying float vK; varying float vHand; varying float vX;
+        precision highp float; uniform vec3 hands[2]; varying float vK; varying float vHand; varying float vX;
         void main() {
-          vec3 c = vHand < 0.5 ? colA : vHand < 1.5 ? colB : vec3(1.0, 0.76, 0.12);
-          gl_FragColor = vec4(mix(vec3(1.0), c, clamp(vK * 1.6, 0.0, 1.0)) * (1.0 - vK) * (0.3 + 0.7 * vX), 1.0);
-          #include <colorspace_fragment>
+          vec3 c = vHand < 0.5 ? hands[0] : vHand < 1.5 ? hands[1] : vec3(1.0, 0.5, 0.12);
+          gl_FragColor = vec4(mix(vec3(2.4), c * 2.2, clamp(vK * 2.4, 0.0, 1.0)) * (1.0 - vK) * (0.1 + 0.9 * vX), 1.0);
+          ${SHOW}
         }`,
     });
     const mesh = new THREE.Mesh(g, this.sparkMat);
@@ -116,6 +139,7 @@ export class Debris {
   /** Cuts one block. e is the game's cut event, speed the note's own speed in m/s. */
   split(shapeName, o, e, now, noteSpeed) {
     const sh = this.shapes[shapeName];
+    this.born = now;
     q.set(o.rot[0], o.rot[1], o.rot[2], o.rot[3]);
     // Cut plane in the block's space: points p with n·p = d.
     n.set(e.nx, e.ny, e.nz).applyQuaternion(qi.copy(q).invert());
@@ -154,12 +178,12 @@ export class Debris {
 
   // Keeps the side of the block where n·p >= d and closes it with a cap.
   clip(sh, nx, ny, nz, d, hand, now) {
-    const { pos, nor, part } = sh;
+    const { pos, nor, kind: shape } = sh;
     const need = (pos.length / 3) * 4 + 12; // every triangle can become two, and add two points to the cap
     if (this.head + need > VERTS) this.head = 0;
     const start = this.head;
     let w = start;
-    const P = this.a.position.array, N = this.a.normal.array, I = this.a.info.array;
+    const P = this.a.position.array, N = this.a.normal.array, I = this.a.info.array, L = this.a.inner.array, LN = this.a.innerN.array;
     const cap = [];
     const M = m4.makeRotationFromQuaternion(q).elements;
     const put = (x, y, z, a, b, c, kind) => {
@@ -167,30 +191,32 @@ export class Debris {
         P[w * 3 + r] = M[r] * x + M[4 + r] * y + M[8 + r] * z;
         N[w * 3 + r] = M[r] * a + M[4 + r] * b + M[8 + r] * c;
       }
+      L[w * 4] = x; L[w * 4 + 1] = y; L[w * 4 + 2] = z; L[w * 4 + 3] = shape;
+      LN[w * 3] = a; LN[w * 3 + 1] = b; LN[w * 3 + 2] = c;
       I[w * 3] = kind; I[w * 3 + 1] = hand; I[w * 3 + 2] = now;
       w++;
     };
-    const px = [], py = [], pz = [];
+    const px = [], py = [], pz = [], qx = [], qy = [], qz = [];
     for (let i = 0; i < pos.length; i += 9) {
-      const kind = part[i / 3];
-      px.length = py.length = pz.length = 0;
+      px.length = py.length = pz.length = qx.length = qy.length = qz.length = 0;
       for (let k = 0; k < 3; k++) {
         const a = i + k * 3;
         const b = i + ((k + 1) % 3) * 3;
         const da = nx * pos[a] + ny * pos[a + 1] + nz * pos[a + 2] - d;
         const db = nx * pos[b] + ny * pos[b + 1] + nz * pos[b + 2] - d;
-        if (da >= 0) { px.push(pos[a]); py.push(pos[a + 1]); pz.push(pos[a + 2]); }
+        if (da >= 0) { px.push(pos[a]); py.push(pos[a + 1]); pz.push(pos[a + 2]); qx.push(nor[a]); qy.push(nor[a + 1]); qz.push(nor[a + 2]); }
         if (da >= 0 !== db >= 0) {
           const t = da / (da - db);
           const x = pos[a] + (pos[b] - pos[a]) * t;
           const y = pos[a + 1] + (pos[b + 1] - pos[a + 1]) * t;
           const z = pos[a + 2] + (pos[b + 2] - pos[a + 2]) * t;
           px.push(x); py.push(y); pz.push(z);
-          if (kind === 0) cap.push([x, y, z]);
+          qx.push(nor[a] + (nor[b] - nor[a]) * t); qy.push(nor[a + 1] + (nor[b + 1] - nor[a + 1]) * t); qz.push(nor[a + 2] + (nor[b + 2] - nor[a + 2]) * t);
+          cap.push([x, y, z]);
         }
       }
       for (let k = 1; k + 1 < px.length; k++) {
-        for (const j of [0, k, k + 1]) put(px[j], py[j], pz[j], nor[i], nor[i + 1], nor[i + 2], kind);
+        for (const j of [0, k, k + 1]) put(px[j], py[j], pz[j], qx[j], qy[j], qz[j], 0);
       }
     }
     if (cap.length > 2) {
@@ -255,8 +281,7 @@ export class Debris {
   }
 
   frame(now) {
-    this.mat.uniforms.time.value = now;
-    this.sparkMat.uniforms.time.value = now;
+    this.mesh.visible = this.twin.visible = now - this.born < LIFE + 0.1 && now >= this.born;
   }
 
   clear() {

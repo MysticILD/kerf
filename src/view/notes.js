@@ -1,145 +1,170 @@
 // Blocks, bombs and chain links, all drawn in a few instanced calls.
 import * as THREE from 'three';
-import { HANDS } from './colors.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { ENV, COMMON, SCREEN, SHOW, U } from './shared.js';
 
 export const BLOCK = 0.47;
 const MAX = 256;
+const HEAD = { h: 0.72, up: 0.14 };
+const KIND = { arrow: 0, dot: 1, head: 2, link: 3 };
 
-// A block with its edges planed off. Written by hand so that every face is flat.
-export function chamferBox(w, h, d, c) {
-  const x = w / 2, y = h / 2, z = d / 2;
-  const pos = [];
-  const tri = (a, b, e) => pos.push(...a, ...b, ...e);
-  const quad = (a, b, e, f) => { tri(a, b, e); tri(a, e, f); };
-  const X = x - c, Y = y - c, Z = z - c;
-  for (const s of [1, -1]) {
-    const flip = (p) => (s > 0 ? p : [p[1], p[0], p[3], p[2]]);
-    quad(...flip([[-X, -Y, s * z], [X, -Y, s * z], [X, Y, s * z], [-X, Y, s * z]]));
-    quad(...flip([[s * x, -Y, Z], [s * x, -Y, -Z], [s * x, Y, -Z], [s * x, Y, Z]]));
-    quad(...flip([[-X, s * y, Z], [X, s * y, Z], [X, s * y, -Z], [-X, s * y, -Z]]));
-  }
-  for (const sx of [1, -1]) {
-    for (const sy of [1, -1]) {
-      const e = (q) => (sx * sy > 0 ? quad(q[0], q[1], q[2], q[3]) : quad(q[1], q[0], q[3], q[2]));
-      e([[sx * x, sy * Y, Z], [sx * x, sy * Y, -Z], [sx * X, sy * y, -Z], [sx * X, sy * y, Z]]);
-      const f = (q) => (sx * sy > 0 ? quad(q[0], q[1], q[2], q[3]) : quad(q[1], q[0], q[3], q[2]));
-      f([[X, sx * y, sy * Z], [-X, sx * y, sy * Z], [-X, sx * Y, sy * z], [X, sx * Y, sy * z]].reverse());
-      f([[sx * x, Y, sy * Z], [sx * x, -Y, sy * Z], [sx * X, -Y, sy * z], [sx * X, Y, sy * z]]);
-      for (const sz of [1, -1]) {
-        const t = [[sx * x, sy * Y, sz * Z], [sx * X, sy * y, sz * Z], [sx * X, sy * Y, sz * z]];
-        if (sx * sy * sz > 0) tri(...t); else tri(t[1], t[0], t[2]);
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(fixWinding(pos), 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-// All shapes here are convex around the origin, so every face must look outward.
-function fixWinding(p) {
-  for (let i = 0; i < p.length; i += 9) {
-    const ax = p[i + 3] - p[i], ay = p[i + 4] - p[i + 1], az = p[i + 5] - p[i + 2];
-    const bx = p[i + 6] - p[i], by = p[i + 7] - p[i + 1], bz = p[i + 8] - p[i + 2];
-    const n = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
-    const m = [p[i] + p[i + 3] + p[i + 6], p[i + 1] + p[i + 4] + p[i + 7], p[i + 2] + p[i + 5] + p[i + 8]];
-    if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0) {
-      for (let k = 0; k < 3; k++) [p[i + 3 + k], p[i + 6 + k]] = [p[i + 6 + k], p[i + 3 + k]];
-    }
-  }
-  return p;
-}
-
-function withMark(body, shape, z) {
-  const mark = new THREE.ShapeGeometry(shape, 24).toNonIndexed();
-  mark.translate(0, 0, z);
-  const a = body.index ? body.toNonIndexed() : body;
-  const n = a.attributes.position.count;
-  const m = mark.attributes.position.count;
-  const g = new THREE.BufferGeometry();
-  const pos = new Float32Array((n + m) * 3);
-  const nor = new Float32Array((n + m) * 3);
-  const part = new Float32Array(n + m);
-  pos.set(a.attributes.position.array); pos.set(mark.attributes.position.array, n * 3);
-  nor.set(a.attributes.normal.array); nor.set(mark.attributes.normal.array, n * 3);
-  part.fill(1, n);
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('part', new THREE.BufferAttribute(part, 1));
-  return g;
-}
-
-function poly(points) {
-  const s = new THREE.Shape();
-  points.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
-  s.closePath();
-  return s;
-}
-
-export function buildShapes() {
+function shape(kind, segments) {
   const s = BLOCK;
-  const body = () => chamferBox(s, s, s, s * 0.09);
-  const f = s / 2 + 0.002;
-  const w = s * 0.4;
-  // The mark is a wedge: its wide side is where the blade goes in.
-  const wedge = poly([[-w, w], [w, w], [w, w * 0.62], [0, -w * 0.12], [-w, w * 0.62]]);
-  const ring = new THREE.Shape().absarc(0, 0, w * 0.5, 0, Math.PI * 2);
-  const headBody = chamferBox(s, s * 0.72, s, s * 0.09);
-  headBody.translate(0, s * 0.14, 0);
-  const linkBody = chamferBox(s * 0.86, s * 0.2, s * 0.86, s * 0.06);
-  const bar = poly([[-w * 0.45, 0.012], [w * 0.45, 0.012], [w * 0.45, -0.012], [-w * 0.45, -0.012]]);
-  return {
-    arrow: withMark(body(), wedge, f),
-    dot: withMark(body(), ring, f),
-    head: withMark(headBody, wedge, f),
-    link: withMark(linkBody, bar, s * 0.43 + 0.002),
-  };
+  let g;
+  if (kind === 'link') g = new RoundedBoxGeometry(s * 0.86, s * 0.21, s * 0.86, segments, s * 0.07);
+  else g = new RoundedBoxGeometry(s, kind === 'head' ? s * HEAD.h : s, s, segments, s * 0.105);
+  if (kind === 'head') g.translate(0, s * HEAD.up, 0);
+  g.deleteAttribute('uv');
+  g.clearGroups();
+  return g;
 }
+export const buildShapes = (segments) => Object.fromEntries(Object.keys(KIND).map((k) => [k, shape(k, segments)]));
+export { KIND };
+
+// How a block is made. p and n are in the block's own space, N and V in the world.
+const SURFACE = /* glsl */ `
+  float tri(vec2 p, float w, float top, float low) {
+    // a wedge with its wide side up, as distance
+    p.x = abs(p.x);
+    vec2 a = vec2(0.0, low), b = vec2(w, top);
+    vec2 e = b - a, v = p - a;
+    float side = (v.x * e.y - v.y * e.x) / length(e);
+    float inside = max(side, p.y - top);
+    vec2 c = v - e * clamp(dot(v, e) / dot(e, e), 0.0, 1.0);
+    vec2 d = p - vec2(min(p.x, w), top);
+    return inside < 0.0 ? inside : min(length(c), length(d));
+  }
+  float rbox(vec2 p, vec2 h, float r) { vec2 q = abs(p) - h + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+
+  // Distance to the bright mark, and to the edge of the sunken face it lies in.
+  vec2 marks(vec2 p, float kind) {
+    if (kind > 2.5) return vec2(rbox(p, vec2(0.075, 0.011), 0.011), rbox(p, vec2(0.16, 0.033), 0.02));
+    vec2 c = kind > 1.5 ? vec2(0.0, ${(BLOCK * HEAD.up).toFixed(4)}) : vec2(0.0);
+    vec2 h = vec2(0.188, kind > 1.5 ? ${(0.188 - (BLOCK * (1 - HEAD.h)) / 2).toFixed(4)} : 0.188);
+    float face = rbox(p - c, h, 0.034);
+    if (kind > 0.5 && kind < 1.5) return vec2(length(p) - 0.078, face);
+    // The wedge shows where the blade goes in and points the way it runs.
+    return vec2(tri(p, 0.142, 0.138, kind > 1.5 ? 0.02 : -0.004) - 0.016, face);
+  }
+`;
+const LACQUER = /* glsl */ `
+  vec3 surface(vec3 p, vec3 n, vec3 N, vec3 V, vec3 w, vec3 col, float kind) {
+    vec2 m = marks(p.xy, kind);
+    float mark = m.x, edge = m.y;
+    float front = smoothstep(0.85, 0.95, n.z);
+    float a = fwidth(p.x) + fwidth(p.y) + 0.0003;
+    float sink = smoothstep(a, -a, edge) * front;
+    float groove = smoothstep(0.005 + a, 0.005 - a, abs(edge)) * min(1.0, 0.009 / a) * front;
+    // Satin paint: deep colour underneath, a clear coat that mirrors the lamps.
+    float up = N.y * 0.5 + 0.5;
+    float key = max(dot(N, vec3(-0.31, 0.62, 0.72)), 0.0);
+    vec3 paint = col * mix(1.0, 0.72, sink);
+    vec3 c = paint * (0.16 + 0.34 * up + 0.95 * key) + paint * bladeLight(w, N) * 0.055;
+    float f = 0.045 + 0.75 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+    c += env(reflect(-V, N), 0.07 + 0.3 * sink) * f * mix(1.0, 0.6, sink) * 1.3;
+    c *= 1.0 - 0.8 * groove;
+    // The mark is a lamp let into the face: it lights the paint around it.
+    c += col * 0.8 * exp(-max(mark, 0.0) * 30.0) * sink;
+    return mix(c, vec3(3.4) + col * 0.25, smoothstep(a * 0.7, -a * 0.7, mark) * front);
+  }
+`;
+const GLASS = /* glsl */ `
+  vec3 surface(vec3 p, vec3 n, vec3 N, vec3 V, vec3 w, vec3 col, float kind) {
+    float mark = marks(p.xy, kind).x;
+    float front = smoothstep(0.85, 0.95, n.z);
+    float a = fwidth(p.x) + fwidth(p.y) + 0.0003;
+    // Cast glass: the light goes through and comes out in the block's own colour.
+    vec3 T = refract(-V, N, 0.68);
+    float facing = max(dot(N, V), 0.0);
+    vec3 deep = env(T, 0.25);
+    float thick = clamp(0.5 - p.y / ${BLOCK.toFixed(2)}, 0.0, 1.0);
+    vec3 c = col * (0.1 + 0.55 * dot(deep, vec3(0.4)) + 1.0 * thick * thick * thick);
+    // Light gathers along the edges
+    float rim = 1.0 - max(max(abs(n.x), abs(n.y)), abs(n.z));
+    c += (col * 2.2 + 0.18) * smoothstep(0.0, 0.2, rim) * (0.6 + 0.4 * N.y);
+    c += col * bladeLight(w, N) * 0.05;
+    float f = 0.05 + 0.95 * pow(1.0 - facing, 5.0);
+    c += env(reflect(-V, N), 0.03) * f * 1.2;
+    // The mark is frosted into the face
+    c += col * 0.7 * exp(-max(mark, 0.0) * 40.0) * front;
+    c = mix(c, vec3(2.9, 2.8, 2.65) + col * 0.3, smoothstep(a * 0.7, -a * 0.7, mark) * front);
+    return c;
+  }
+`;
+export const surfaceCode = (look) => `${COMMON}${ENV[look]}${SURFACE}${look === 'hall' ? LACQUER : GLASS}`;
 
 const VERT = /* glsl */ `
-  attribute float part;
   attribute float hand;
-  varying vec3 vN;
-  varying float vPart;
-  varying float vHand;
+  varying vec3 vP; varying vec3 vN; varying vec3 vW; varying vec3 vNW; varying vec3 vV; varying float vHand; varying float vMirror;
   void main() {
-    vPart = part;
     vHand = hand;
-    vN = normalize(mat3(instanceMatrix) * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    vP = position; vN = normal;
+    vNW = mat3(instanceMatrix) * normal;
+    vec4 w = instanceMatrix * vec4(position, 1.0);
+    vW = w.xyz;
+    // In the floor's mirror image the eye is under the floor.
+    vMirror = modelMatrix[1][1];
+    vV = vec3(cameraPosition.x, cameraPosition.y * vMirror, cameraPosition.z) - vW;
+    gl_Position = projectionMatrix * modelViewMatrix * w;
   }
 `;
+const blockMaterial = (look, kind) => new THREE.ShaderMaterial({
+  uniforms: { ...U, kind: { value: KIND[kind] } },
+  vertexShader: VERT,
+  fragmentShader: /* glsl */ `
+    precision highp float;
+    uniform float kind;
+    varying vec3 vP; varying vec3 vN; varying vec3 vW; varying vec3 vNW; varying vec3 vV; varying float vHand; varying float vMirror;
+    ${surfaceCode(look)}
+    void main() {
+      vec3 col = vHand < 0.5 ? hands[0] : hands[1];
+      vec3 c = surface(vP, normalize(vN), normalize(vNW), normalize(vV), vW, col, kind);
+      if (vMirror < 0.0) c *= exp(-vW.y * 0.55);
+      gl_FragColor = vec4(c, 1.0);
+      ${SHOW}
+    }`,
+});
 
-const FRAG = /* glsl */ `
-  precision mediump float;
-  uniform vec3 colA;
-  uniform vec3 colB;
-  varying vec3 vN;
-  varying float vPart;
-  varying float vHand;
-  void main() {
-    vec3 c = vHand < 0.5 ? colA : colB;
-    float l = 0.58 + 0.42 * max(0.0, dot(vN, vec3(0.12, 0.62, 0.77)));
-    vec3 body = c * l * l;
-    gl_FragColor = vec4(vPart > 0.5 ? vec3(1.0) : body, 1.0);
-    #include <colorspace_fragment>
+// A black ball with blunt spikes, like a sea urchin cast in iron.
+function bombGeometry() {
+  const r = 0.17;
+  const parts = [new THREE.IcosahedronGeometry(r, 3)];
+  const at = new THREE.IcosahedronGeometry(1, 0).attributes.position;
+  const seen = new Set();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < at.count; i++) {
+    const d = new THREE.Vector3().fromBufferAttribute(at, i).normalize();
+    const key = d.toArray().map((x) => x.toFixed(2)).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const c = new THREE.CylinderGeometry(0.008, 0.042, 0.13, 10, 1).toNonIndexed();
+    c.translate(0, r + 0.05, 0);
+    c.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d));
+    parts.push(c);
   }
-`;
-
-function starGeometry(r) {
-  // Two crossed pyramids: nothing else in the game has points.
-  const a = new THREE.TetrahedronGeometry(r);
-  const b = a.clone();
-  b.scale(-1, -1, -1);
-  const pos = [...a.attributes.position.array];
-  const q = b.attributes.position.array;
-  for (let i = 0; i < q.length; i += 9) pos.push(q[i], q[i + 1], q[i + 2], q[i + 6], q[i + 7], q[i + 8], q[i + 3], q[i + 4], q[i + 5]);
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
+  for (const k of ['position', 'normal']) {
+    if (k === 'normal') { const b = parts[0]; for (let i = 0; i < b.attributes.position.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(b.attributes.position, i).normalize(); b.attributes.normal.setXYZ(i, v.x, v.y, v.z); } }
+    g.setAttribute(k, new THREE.Float32BufferAttribute(parts.flatMap((p) => [...p.attributes[k].array]), 3));
+  }
   return g;
 }
+const bombMaterial = (look) => new THREE.ShaderMaterial({
+  uniforms: { ...U },
+  vertexShader: `varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vR; void main(){ vN = mat3(instanceMatrix) * normal; vR = length(position);
+    vec4 w = instanceMatrix * vec4(position, 1.0); vW = w.xyz; vV = vec3(cameraPosition.x, cameraPosition.y * modelMatrix[1][1], cameraPosition.z) - vW;
+    gl_Position = projectionMatrix * modelViewMatrix * w; }`,
+  fragmentShader: `precision highp float; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying float vR;
+    ${COMMON}${ENV[look]}
+    void main(){ vec3 N = normalize(vN), V = normalize(vV);
+      float f = 0.2 + 0.8 * pow(1.0 - max(dot(N, V), 0.0), 3.0);
+      vec3 c = env(reflect(-V, N), 0.12) * f * vec3(1.0, 0.97, 0.93) + 0.012 + bladeLight(vW, N) * 0.03;
+      // The tips are hot, so a bomb shows up in front of anything dark.
+      c += vec3(2.6, 1.25, 0.35) * smoothstep(0.215, 0.285, vR);
+      gl_FragColor = vec4(c, 1.0);
+      ${SHOW}
+    }`,
+});
 
 const m4 = new THREE.Matrix4();
 const q4 = new THREE.Quaternion();
@@ -149,41 +174,54 @@ const spin = new THREE.Quaternion();
 const spinAxis = new THREE.Vector3(0.3, 1, 0.1).normalize();
 
 export class Notes {
-  constructor(scene) {
-    this.shapes = buildShapes();
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, uniforms: { colA: { value: HANDS[0] }, colB: { value: HANDS[1] } },
-    });
+  constructor(scene, mirror) {
+    const shapes = buildShapes(2);
     this.sets = {};
-    for (const [k, g] of Object.entries(this.shapes)) {
+    const add = (k, g, hand) => {
+      const mat = new THREE.MeshBasicMaterial();
       const mesh = new THREE.InstancedMesh(g, mat, MAX);
-      mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const twin = new THREE.InstancedMesh(g, mat, MAX);
+      twin.instanceMatrix = mesh.instanceMatrix; // the same blocks, seen in the floor
+      for (const m of [mesh, twin]) { m.frustumCulled = false; m.count = 0; }
+      scene.add(mesh);
+      mirror.add(twin);
+      this.sets[k] = { mesh, twin, hand };
+    };
+    for (const [k, g] of Object.entries(shapes)) {
       const hand = new THREE.InstancedBufferAttribute(new Float32Array(MAX), 1).setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('hand', hand);
-      mesh.count = 0;
-      scene.add(mesh);
-      this.sets[k] = { mesh, hand };
+      add(k, g, hand);
     }
-    const bomb = new THREE.InstancedMesh(starGeometry(0.27), new THREE.ShaderMaterial({
-      vertexShader: `varying vec3 vN; varying vec3 vP; void main(){ vP = position; vN = normalize(mat3(instanceMatrix) * normal);
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-      fragmentShader: `precision mediump float; varying vec3 vN; varying vec3 vP;
-        void main(){ float l = 0.16 + 0.5 * max(0.0, dot(vN, vec3(0.12, 0.62, 0.77)));
-          float tip = smoothstep(0.17, 0.2, length(vP));
-          gl_FragColor = vec4(mix(vec3(l), vec3(1.0, 0.76, 0.12), tip), 1.0);
-          #include <colorspace_fragment>
-        }`,
-    }), MAX);
-    bomb.frustumCulled = false;
-    bomb.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    bomb.count = 0;
-    scene.add(bomb);
-    this.sets.bomb = { mesh: bomb };
+    add('bomb', bombGeometry(), null);
+    // Light each block throws on the floor under it.
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 1, 1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, -1, 0, -1], 3));
+    this.spot = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('spot', this.spot);
+    this.spots = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      ...SCREEN, uniforms: { ...U, power: { value: 1 } },
+      vertexShader: `attribute vec4 spot; varying vec2 vU; varying float vH; varying float vK; void main(){ vU = position.xz; vH = spot.w; vK = 0.35 / (0.35 + spot.y * spot.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(spot.x + position.x * (0.55 + spot.y * 0.5), 0.006, spot.z + position.z * (0.55 + spot.y * 0.5), 1.0); }`,
+      fragmentShader: `precision highp float; varying vec2 vU; varying float vH; varying float vK; uniform vec3 hands[2]; uniform float power;
+        void main(){ float d = max(0.0, 1.0 - dot(vU, vU)); gl_FragColor = vec4((vH < 0.5 ? hands[0] : hands[1]) * d * d * d * vK * power, 1.0); ${SHOW} }`,
+    }));
+    this.spots.frustumCulled = false;
+    this.spots.renderOrder = 2;
+    scene.add(this.spots);
+  }
+
+  setLook(look) {
+    for (const [k, s] of Object.entries(this.sets)) {
+      s.mesh.material.dispose();
+      s.mesh.material = s.twin.material = k === 'bomb' ? bombMaterial(look) : blockMaterial(look, k);
+    }
+    this.spots.material.uniforms.power.value = look === 'hall' ? 0.34 : 0.5;
   }
 
   update(active, t) {
     const S = this.sets;
+    let n = 0;
     for (const k in S) S[k].mesh.count = 0;
     for (const o of active) {
       const set = o.kind === 'bomb' ? S.bomb : o.kind === 'link' ? S.link : o.chain ? S.head : o.dot ? S.dot : S.arrow;
@@ -192,21 +230,29 @@ export class Notes {
       p3.set(o.pos[0], o.pos[1], o.pos[2]);
       q4.set(o.rot[0], o.rot[1], o.rot[2], o.rot[3]);
       if (o.kind === 'bomb') q4.multiply(spin.setFromAxisAngle(spinAxis, t * 1.3 + o.id));
+      else if (o.kind !== 'link' && n < MAX) this.spot.setXYZW(n++, o.pos[0], o.pos[1], o.pos[2], o.c);
       m4.compose(p3, q4, s3);
       mesh.setMatrixAt(mesh.count, m4);
       if (hand) hand.array[mesh.count] = o.c;
       mesh.count++;
     }
     for (const k in S) {
-      const { mesh, hand } = S[k];
-      mesh.visible = mesh.count > 0;
+      const { mesh, twin, hand } = S[k];
+      twin.count = mesh.count;
+      mesh.visible = twin.visible = mesh.count > 0;
       if (!mesh.count) continue;
       sendRange(mesh.instanceMatrix, mesh.count * 16);
       if (hand) sendRange(hand, mesh.count);
     }
+    this.spots.geometry.instanceCount = n;
+    this.spots.visible = n > 0;
+    if (n) sendRange(this.spot, n * 4);
   }
 
-  clear() { for (const k in this.sets) { this.sets[k].mesh.count = 0; this.sets[k].mesh.visible = false; } }
+  clear() {
+    for (const k in this.sets) { const { mesh, twin } = this.sets[k]; mesh.count = twin.count = 0; mesh.visible = twin.visible = false; }
+    this.spots.visible = false;
+  }
 }
 
 export function sendRange(attr, n, from = 0) {

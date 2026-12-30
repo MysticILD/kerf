@@ -7,7 +7,8 @@ import { RAD, clamp } from './core/vec.js';
 import { Notes } from './view/notes.js';
 import { Debris } from './view/debris.js';
 import { Sabers } from './view/sabers.js';
-import { Hall } from './view/hall.js';
+import { Stage, LOOKS } from './view/stage.js';
+import { U } from './view/shared.js';
 import { Walls, Arcs } from './view/obstacles.js';
 import { Hud } from './view/hud.js';
 import { Panel } from './ui/panel.js';
@@ -20,6 +21,7 @@ const TAIL = 1.8; // seconds of song after the last block before the results
 
 export class App {
   Bot = Bot;
+  settings = S;
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
@@ -32,15 +34,20 @@ export class App {
     this.audio.volume = { music: S.music, hits: S.hits };
     this.audio.userOffset = S.audioOffset / 1000;
 
-    this.hall = new Hall(this.scene);
-    this.hall.moving = S.arena === 'moving';
-    this.notes = new Notes(this.scene);
-    this.debris = new Debris(this.scene, this.notes.shapes);
+    // Everything in this group is a second image of the scene, upside down under the floor.
+    this.mirror = new THREE.Group();
+    this.mirror.scale.y = -1;
+    this.scene.add(this.mirror);
+    this.stage = new Stage(this.scene, this.mirror);
+    this.stage.moving = S.arena === 'moving';
+    this.notes = new Notes(this.scene, this.mirror);
+    this.debris = new Debris(this.scene, this.mirror);
     this.walls = new Walls(this.scene);
     this.arcs = new Arcs(this.scene);
     this.sabers = new Sabers(this.scene);
     this.hud = new Hud(this.scene);
     this.panel = new Panel(this.scene, this.renderer);
+    this.setLook();
 
     this.head = new Float64Array([0, 1.7, 0]);
     this.poses = [new Float64Array(6), new Float64Array(6)];
@@ -201,8 +208,9 @@ export class App {
     else {
       this.menuFrame(dt);
     }
+    U.time.value = this.now % 3600;
     this.debris.frame(this.now % 3600);
-    this.hall.frame(this.t, dt);
+    this.stage.frame(this.t, dt);
     if (!frame) this.flatCamera();
     this.panel.draw();
     const js = performance.now() - began;
@@ -419,10 +427,22 @@ export class App {
     save();
     this.audio.setVolume(S.music, S.hits);
     this.audio.userOffset = S.audioOffset / 1000;
-    this.hall.moving = S.arena === 'moving';
+    this.stage.moving = S.arena === 'moving';
     if (key === 'hits') this.audio.sound('cut');
     if (key === 'buzz') { this.buzz(0, 1, 100); this.buzz(1, 1, 100); }
     if (key === 'rate') this.setRate();
+    this.setLook();
+    this.panel.refresh();
+  }
+
+  /** Puts on one of the two looks: place, blocks, sabers and board all change together. */
+  setLook() {
+    const look = S.look in LOOKS ? S.look : 'hall';
+    if (this.look === look) return;
+    this.look = look;
+    this.mirror.visible = look === 'hall';
+    for (const part of [this.stage, this.notes, this.debris, this.walls, this.arcs, this.sabers, this.hud, this.panel]) part.setLook(look);
+    if (this.state === 'menu') this.stage.idle();
     this.panel.refresh();
   }
 
@@ -517,7 +537,7 @@ export class App {
     this.game = new Game(chart, { njs, half, height: clamp(this.height, 1, 2.4), noFail: S.noFail || this.watching });
     this.bot = this.watching ? new Bot(chart, 1.8) : null;
     this.arcs.load(chart, njs);
-    this.hall.start(chart, parseInt(this.song.hash.slice(0, 6), 16) || 0);
+    this.stage.start(chart);
     this.oneHand = d.mode === 'OneSaber' ? (chart.objects.some((o) => o.c === 0) ? 0 : 1) : -1;
     this.failAt = 0;
     const first = chart.objects[0]?.t ?? 0;
@@ -540,7 +560,7 @@ export class App {
     this.load = null;
     this.audio.userOffset = S.audioOffset / 1000;
     this.audio.play(this.buffer, this.from, 0.12);
-    this.hall.seek(this.from);
+    this.stage.seek(this.from);
     this.t = this.from;
     this.state = 'playing';
     this.panel.visible = false;
@@ -619,7 +639,7 @@ export class App {
           const beat = S.hitTiming === 'cut' ? 0 : audio.ctxAt(e.o.t) - COMPRESSOR;
           this.hitSound(e.o, beat);
         }
-        this.hall.pulse(e.hand);
+        this.stage.pulse(e.hand);
         break;
       }
       case 'score':
@@ -709,7 +729,7 @@ export class App {
     this.clearField();
     this.state = 'menu';
     this.hud.show(false);
-    this.hall.idle();
+    this.stage.idle();
     this.panel.visible = true;
     this.watching = false;
     this.renderer.xr.setFoveation(0);
@@ -735,7 +755,7 @@ export class App {
     this.result = r;
     this.state = 'results';
     this.hud.show(false);
-    this.hall.idle();
+    this.stage.idle();
     this.panel.visible = true;
     this.renderer.xr.setFoveation(0);
     this.show('results');

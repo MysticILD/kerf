@@ -61,6 +61,11 @@ export async function launch({ width = 1440, height = 900, xr = false, fps = 0 }
       const body = i >= 0 ? zipMap(join(REF, MAPS[i][1])) : extra.find((e) => e.doc.versions[0].hash === h)?.zip;
       if (!body) q.respond({ status: 404, headers: cors });
       else q.respond({ status: 200, headers: { ...cors, 'content-length': String(body.length) }, contentType: 'application/zip', body: Buffer.from(body) });
+    } else if (u.hostname === 'cfcdn.beatsaver.com') {
+      const i = MAPS.findIndex((_, k) => u.pathname.includes(hash(k)));
+      const f = i >= 0 && ['cover.png', 'cover.jpg'].map((n) => join(REF, MAPS[i][1], n)).find(existsSync);
+      if (f) q.respond({ status: 200, headers: cors, contentType: 'image/*', body: readFileSync(f) });
+      else q.respond({ status: 404, headers: cors });
     } else if (u.hostname.endsWith('beatsaver.com')) q.respond({ status: 404, headers: cors });
     else q.continue();
   });

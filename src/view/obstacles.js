@@ -1,6 +1,7 @@
 // Walls to dodge and the arcs that guide a hand from one block to the next.
 import * as THREE from 'three';
-import { HANDS, WALL } from './colors.js';
+import { HANDS } from './colors.js';
+import { COMMON, ENV, SHOW, U } from './shared.js';
 import { CUT_PLANE } from '../core/jump.js';
 import { rowOffset } from '../core/chart.js';
 
@@ -10,44 +11,55 @@ const P = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 const S = new THREE.Vector3();
 
+// A wall is a pane of thick glass: you see through it, and its edges catch the light.
+const pane = (look) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  uniforms: { ...U },
+  vertexShader: /* glsl */ `
+    varying vec3 vP; varying vec3 vS; varying vec3 vN; varying vec3 vO; varying vec3 vV;
+    void main() {
+      vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+      vP = position * vS; vO = abs(normal);
+      vN = mat3(instanceMatrix) * (normal / (vS * vS)) * vS;
+      vec4 w = instanceMatrix * vec4(position, 1.0);
+      vV = cameraPosition - w.xyz;
+      gl_Position = projectionMatrix * modelViewMatrix * w;
+    }`,
+  fragmentShader: /* glsl */ `
+    precision highp float; varying vec3 vP; varying vec3 vS; varying vec3 vN; varying vec3 vO; varying vec3 vV;
+    ${COMMON}${ENV[look]}
+    void main() {
+      float dist = length(vV);
+      vec3 V = vV / dist, N = normalize(vN);
+      if (!gl_FrontFacing) N = -N;
+      vec3 e = vS * 0.5 - abs(vP);
+      float edge = min(min(vO.x > 0.5 ? 9.0 : e.x, vO.y > 0.5 ? 9.0 : e.y), vO.z > 0.5 ? 9.0 : e.z);
+      float w = fwidth(edge) + 0.0005;
+      float rim = smoothstep(0.009 + w, 0.009 - w * 0.5, edge) * min(1.0, 0.03 / w);
+      float inner = exp(-edge * 16.0);
+      float f = 0.03 + 0.3 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+      vec3 tint = ${look === 'hall' ? 'vec3(1.0, 0.8, 0.52)' : 'vec3(1.0, 0.86, 0.66)'};
+      float front = gl_FrontFacing ? 1.0 : 0.3;
+      vec3 c = env(reflect(-V, N), 0.05) * f * front + tint * (0.006 + 0.05 * inner) * front + tint * rim * 1.5 * front;
+      gl_FragColor = vec4(c, 1.0);
+      ${SHOW}
+      gl_FragColor.a = max((${look === 'hall' ? '0.1' : '0.12'} + 0.15 * inner) * front, rim * front);
+    }`,
+});
+
 export class Walls {
   constructor(scene) {
     const box = new THREE.BoxGeometry(1, 1, 1);
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { col: { value: WALL } },
-      vertexShader: /* glsl */ `
-        varying vec3 vP; varying vec3 vS; varying vec3 vN;
-        void main() {
-          vS = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-          vP = position * vS; vN = abs(normal);
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        precision highp float; varying vec3 vP; varying vec3 vS; varying vec3 vN; uniform vec3 col;
-        void main() {
-          vec3 e = vS * 0.5 - abs(vP);
-          float edge = min(min(vN.x > 0.5 ? 9.0 : e.x, vN.y > 0.5 ? 9.0 : e.y), vN.z > 0.5 ? 9.0 : e.z);
-          float w = fwidth(edge) + 0.0005;
-          float rim = 1.0 - smoothstep(0.018, 0.018 + w * 1.5, edge);
-          vec2 q = vN.z > 0.5 ? vP.xy : vN.x > 0.5 ? vP.zy : vP.xz;
-          float h = (q.x + q.y) * 3.4;
-          float hw = fwidth(h);
-          float hatch = smoothstep(0.62 - hw, 0.62 + hw, abs(fract(h) - 0.5) * 2.0);
-          hatch = mix(hatch, 0.38, smoothstep(0.3, 0.8, hw));
-          // Only the near sides are hatched. The far ones show their edges, faintly.
-          float a = gl_FrontFacing ? max(rim * 0.95, 0.05 + 0.15 * hatch) : rim * 0.3;
-          gl_FragColor = vec4(col, a);
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.mesh = new THREE.InstancedMesh(box, mat, MAX);
+    this.mesh = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial(), MAX);
     this.mesh.frustumCulled = false;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
     this.mesh.renderOrder = 5;
     scene.add(this.mesh);
   }
+
+  setLook(look) { this.mesh.material.dispose(); this.mesh.material = pane(look); }
 
   update(walls) {
     let n = 0;
@@ -70,6 +82,7 @@ export class Walls {
 const STEPS = 36;
 
 export class Arcs {
+  setLook() {}
   constructor(scene) {
     this.scene = scene;
     this.mat = new THREE.ShaderMaterial({
@@ -94,13 +107,13 @@ export class Arcs {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        precision mediump float; uniform vec3 colA; uniform vec3 colB;
+        precision highp float; uniform vec3 colA; uniform vec3 colB;
         varying vec2 vU; varying float vHand; varying float vNear; varying float vHeld;
         void main() {
           vec3 c = vHand < 0.5 ? colA : colB;
           float ends = smoothstep(0.0, 0.06, vU.y) * smoothstep(1.0, 0.94, vU.y);
-          gl_FragColor = vec4(c * ends * vNear * (0.26 + 0.6 * vHeld), 1.0);
-          #include <colorspace_fragment>
+          gl_FragColor = vec4(c * ends * vNear * (0.4 + 1.1 * vHeld), 1.0);
+          ${SHOW}
         }`,
     });
     this.mesh = null;

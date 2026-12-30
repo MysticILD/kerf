@@ -96,7 +96,7 @@ class Glyphs {
 }
 
 const WHITE = new THREE.Color('#ffffff');
-const GREY = new THREE.Color('#9a9da3');
+const GREY = new THREE.Color('#c3c4c6');
 const DIGITS = new Map();
 export function digits(n) {
   // Splitting numbers every frame would make garbage, so remember the short ones.
@@ -124,12 +124,14 @@ export class Hud {
         #include <colorspace_fragment>
         }`,
     }));
-    this.bar.scale.set(2.4, 0.07, 1);
-    this.bar.position.set(0, 0.02, -6.4);
-    this.bar.rotation.x = -0.5;
+    this.bar.scale.set(1.3, 0.045, 1);
+    this.bar.position.set(-3.1, 1.32, -6.4);
+    this.bar.rotation.y = 0.42;
     this.group.add(this.bar);
     this.group.visible = false;
   }
+
+  setLook(look) { GREY.set(look === 'hall' ? '#b4b5b8' : '#f3ece2'); }
 
   show(on) { this.group.visible = on; if (!on) { this.g.begin(); this.g.end(); this.pops.forEach((p) => { p.born = -9; }); } }
 
@@ -141,7 +143,7 @@ export class Hud {
 
   points(e, now) {
     const good = e.points / e.max;
-    const h = good > 0.995 ? 0.42 : 0.24 + 0.12 * good;
+    const h = good > 0.995 ? 0.32 : 0.2 + 0.08 * good;
     this.add(digits(e.points), e.x, e.y, now, h, good > 0.9 ? WHITE : GREY);
   }
 
@@ -155,17 +157,17 @@ export class Hud {
       if (k < 0 || k > 1) continue;
       const out = 1 - (1 - k) ** 4;
       // They leave to the side, so that the lanes stay clear for what comes next.
-      const x = p.x + (Math.sign(p.x || 1) * (1.45 + Math.abs(p.x) * 0.9) - p.x) * out;
-      const y = p.y + (0.3 - p.y) * out * 0.85;
-      g.text(p.parts, x, y, -1.6 - 6.2 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
+      const x = p.x + (Math.sign(p.x || 1) * (2.1 + Math.abs(p.x) * 0.7) - p.x) * out;
+      const y = p.y + (0.16 - p.y) * out;
+      g.text(p.parts, x, y, -1.6 - 6.8 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
     }
     const L = 0.42;
-    g.text(digits(game.combo), -3.1, 1.55, -6.4, 0.95, WHITE, 1, 0.5, L);
-    g.text(WORD_COMBO, -3.1, 1.12, -6.4, 0.34, GREY, 1, 0.5, L);
-    g.text(MULT[game.meter.level], 3.1, 1.55, -6.4, 0.95, WHITE, 1, 0.5, -L);
+    g.text(digits(game.combo), -3.1, 1.95, -6.4, 0.95, WHITE, 1, 0.5, L);
+    g.text(WORD_COMBO, -3.1, 1.52, -6.4, 0.34, GREY, 1, 0.5, L);
+    g.text(MULT[game.meter.level], 3.1, 1.95, -6.4, 0.95, WHITE, 1, 0.5, -L);
     const pct = Math.round(game.percent * 1000);
     if (pct !== this.lastPct) { this.lastPct = pct; this.pctParts = `${(pct / 10).toFixed(1)}%`.split(''); }
-    g.text(this.pctParts, 3.1, 1.12, -6.4, 0.34, GREY, 1, 0.5, -L);
+    g.text(this.pctParts, 3.1, 1.52, -6.4, 0.34, GREY, 1, 0.5, -L);
     g.end();
     this.bar.material.uniforms.k.value = game.energy;
   }

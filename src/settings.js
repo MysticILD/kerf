@@ -2,7 +2,7 @@ const KEY = 'kerf.settings';
 export const DEFAULTS = {
   music: 0.8, hits: 0.7, audioOffset: 0, hitTiming: 'auto',
   angle: 20, toeIn: 7, reach: 6, buzz: 1,
-  height: 0, rate: 90, sharp: 1, arena: 'moving',
+  height: 0, rate: 90, sharp: 1, arena: 'moving', look: 'hall',
   noFail: false, mirror: false,
 };
 export const settings = { ...DEFAULTS };

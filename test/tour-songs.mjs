@@ -8,7 +8,7 @@ const add = (dir, title, artist, mapper, bpm, diffs) => {
   const z = unzipSync(zipMap(EX + dir));
   const i = Object.keys(z).find((n) => n.toLowerCase() === 'info.dat'); const j = JSON.parse(new TextDecoder().decode(z[i]));
   z[j._songFilename || j.audio.songFilename] = silent;
-  const d = doc([String(k), '', title, artist, mapper, bpm, 220, diffs], k++); d.versions[0].hash = `e${k}`.padEnd(40, 'b'); d.versions[0].downloadURL = `https://r2cdn.beatsaver.com/${d.versions[0].hash}.zip`;
+  const d = doc([String(k), '', title, artist, mapper, bpm, 220, diffs], k++); d.versions[0].hash = `e${k}`.padEnd(40, 'b'); d.versions[0].coverURL = ''; d.versions[0].downloadURL = `https://r2cdn.beatsaver.com/${d.versions[0].hash}.zip`;
   extra.push({ doc: d, zip: zipSync(z, { level: 0 }) });
 };
 add('Bad Apple!!', 'Bad Apple!!', 'Alstroemeria Records', 'Kival Evan', 138, [['ExpertPlus', 16.8, 2152, 9.8]]);
