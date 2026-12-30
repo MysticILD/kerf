@@ -182,7 +182,7 @@ export class Shore {
     for (let k = 0; k < POLES; k++) {
       for (const s of [-1, 1]) {
         const j = Math.sin(k * 12.9 + s * 4.1) * 0.5;
-        place.push([s, k, s * (4.4 + k * 0.3 + j), -3.2 - k * 5.6 - j, 3.2 + 1.5 * Math.abs(Math.sin(k * 5.3 + s)) + k * 0.12]);
+        place.push([s, k, s * ((k < 3 ? 5.8 + k * 1.3 : 7.3 + k * 0.3) + j * 0.5), -3.2 - k * 5.6 - j, 3.2 + 1.5 * Math.abs(Math.sin(k * 5.3 + s)) + k * 0.12]);
         if (k < 7) place.push([s * 2, k, s * (11 + k * 1.1 - j * 2), -9 - k * 9 + j * 3, 4.6 + 1.8 * Math.abs(Math.sin(k * 3.1 + s * 2))]);
       }
     }

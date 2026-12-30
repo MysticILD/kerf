@@ -105,7 +105,7 @@ export class Stage {
       for (let k = 0; k < ROWS; k++) {
         const j = ((this.at - k * LAG + PAST * 2) % PAST) * 3;
         // Never quite dark: a chart may switch every lamp off, but the place should still be there.
-        const b = BASE[i];
+        const b = BASE[i] * Math.max(0, 1 - 6 * Math.max(this.past[i][j], this.past[i][j + 1], this.past[i][j + 2]));
         this.lamps[i][k].set(this.past[i][j] + REST.r * b, this.past[i][j + 1] + REST.g * b, this.past[i][j + 2] + REST.b * b);
       }
     }
