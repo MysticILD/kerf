@@ -265,12 +265,12 @@ export class Sabers {
 
   hide(i) { if (this.models[i]) this.models[i].visible = false; U.bladeOn.value.setComponent(i, 0); this.ribbons[i].clear(); }
 
-  ray(i, origin, dir, length) {
+  ray(i, origin, dir, length, from = 0) {
     const l = this.rays[i];
-    l.visible = length > 0;
+    l.visible = length > from;
     if (!l.visible) return;
     v.copy(origin).addScaledVector(dir, length);
-    m.lookAt(origin, v, w.set(0, 1, 0)).setPosition(origin).scale(w.set(1, 1, length));
+    m.lookAt(origin, v, w.set(0, 1, 0)).setPosition(w.copy(origin).addScaledVector(dir, from)).scale(w.set(1, 1, length - from));
     l.matrix.copy(m);
     l.matrixWorldNeedsUpdate = true;
   }

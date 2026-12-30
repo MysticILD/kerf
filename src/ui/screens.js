@@ -227,13 +227,13 @@ export function results(p, app) {
   rows.forEach(([a, b], i) => {
     const y = 480 + i * 66;
     p.text(a, x, y, { size: 44, color: DIM });
-    p.text(b, x + 300, y, { size: 44 });
+    p.text(b, x + 325, y, { size: 44 });
   });
   if (r.swingN) {
-    const bx = 1420;
+    const bx = 1450;
     const bar = (label, v, max, y) => {
-      p.text(label, bx, y, { size: 36, color: DIM });
-      p.text(`${v.toFixed(1)} of ${max}`, W - PAD, y, { size: 36, align: 'right' });
+      p.text(label, bx, y, { size: 32, color: DIM });
+      p.text(`${v.toFixed(1)} of ${max}`, W - PAD, y, { size: 32, align: 'right' });
       p.rect(bx, y + 16, W - PAD - bx, 16, '#a39b8e');
       p.rect(bx, y + 16, ((W - PAD - bx) * v) / max, 16, INK);
     };

@@ -71,7 +71,7 @@ const GLASS = /* glsl */ `
     vec3 keep = exp(-(1.05 - pow(hue, vec3(0.8))) * t * 5.6); // what the glass lets through
     float up = dot(world(m), vec3(0.0, 1.0, 0.0));
 
-    vec3 c = env(world(normalize(mix(d, look, 0.45))), 0.006) * keep * 3.6;
+    vec3 c = env(world(normalize(mix(d, look, 0.45))), 0.006) * keep * THROUGH;
     c += col * (0.03 + 0.11 * (1.0 - exp(-t * 4.0)));        // light caught in the glass itself
     c += col * keep * (0.05 + 0.3 * max(-up, 0.0) + 0.12 * max(up, 0.0));
     c += (hue * 0.9 + 0.1) * keep * exp(-edge * 62.0) * 1.6;  // far edges
@@ -106,7 +106,7 @@ const GLASS = /* glsl */ `
     vec3 N = world(n);
     #ifndef PLAIN
     float f = 0.07 + 0.93 * pow(1.0 - max(dot(-look, n), 0.0), 5.0);
-    c = c * (1.0 - f) + env(reflect(world(look), N), 0.01) * f * 2.2;
+    c = c * (1.0 - f) + env(reflect(world(look), N), 0.01) * f * (0.6 + THROUGH * 0.45);
     #endif
     float bevel = smoothstep(0.03, 0.3, 1.0 - max(max(abs(n.x), abs(n.y)), abs(n.z))) * (1.0 - cap);
     c += (hue * 1.4 + 0.22) * bevel * (0.42 + 0.58 * max(N.y * 0.8 + N.z * 0.5, 0.0));
@@ -115,7 +115,9 @@ const GLASS = /* glsl */ `
 `;
 const halves = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, HEAD.h / 2, 0.5], [0.43, 0.105, 0.43]].map((v) => new THREE.Vector3(...v).multiplyScalar(BLOCK));
 export const GLASS_UNIFORMS = { ...U, half3: { value: halves } };
-export const surfaceCode = (look) => `${COMMON}${ENV[look]}${SURFACE}${GLASS}`;
+export const surfaceCode = (look) => `
+  #define THROUGH ${look === 'hall' ? '3.6' : '1.1'} // the sky over the pier is far brighter than the quarry
+  ${COMMON}${ENV[look]}${SURFACE}${GLASS}`;
 
 const VERT = /* glsl */ `
   attribute float hand;

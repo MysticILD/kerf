@@ -14,12 +14,18 @@ VR only starts from an https address, or from localhost.
 
 ## Looks
 
-Two places, switched under Settings, Place: a concrete hall with one cut of light in its far wall, and a black timber pier over still water at dusk. Each brings its own blocks, sabers, walls and board. The chart's light events drive the lamps in both.
+Two places, switched under Settings, Place: an underground stone quarry, lit by the light blades still stuck in the cuts they made, and a black timber pier over still water at dusk. The chart's light events drive the lamps in both.
+
+The quarry's light is worked out beforehand by a small path tracer, one layer for each group of lamps, and mixed live while a song plays:
+
+    npm run bake            # needs a C compiler and Python with numpy and Pillow; a few minutes
+    node bake/bake.mjs 12   # a quick rough one
 
 ## Controls
 
 | | |
 |---|---|
+| Saber | point at things in the menu, cut the block to play, resume or play again |
 | Trigger | press what you point at |
 | Thumbstick up or down | page through the list |
 | Thumbstick click | recenter |
@@ -50,6 +56,8 @@ Chart versions 2, 3 and 4 load: Standard, One Saber, No Arrows, 90, 360, Lawless
     npm test                      # cuts and scoring
     node test/soak.mjs            # whole charts through the whole game
     node test/xr.mjs              # a pretend Quest 3 with moving controllers
+    node test/offer.mjs           # cutting the block in the menu starts the song
+    node test/closeup.mjs         # blocks up close, whole and cut
     node test/sync.mjs 0.15 0.05  # hit sounds with a slow speaker and early swings
     node test/frames.mjs Bad 0 x 86   # what the player sees at a given second
 
@@ -57,4 +65,4 @@ The tests need SimSaber and bsmap checked out for their recordings and example c
 
 ## Thanks
 
-The measured numbers come from MetaGuard's SimSaber and the BSMG wiki. three.js, fflate, esbuild, iwer. Letters: Sofia Sans.
+The measured numbers come from MetaGuard's SimSaber and the BSMG wiki. three.js, fflate, esbuild, iwer. Letters: Big Shoulders Stencil and Sofia Sans.

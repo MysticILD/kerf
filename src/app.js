@@ -239,7 +239,8 @@ export class App {
     const f = this.flatZ === undefined ? 1 : 0.12;
     this.flatZ = this.flatZ === undefined ? z : this.flatZ + (z - this.flatZ) * f;
     this.flatY = this.flatY === undefined ? y : this.flatY + (y - this.flatY) * f;
-    cam.position.set(0, this.flatY, this.flatZ);
+    // Beside the slab floats the block that starts the song, so the menu is seen a little from the right.
+    cam.position.set(far ? 0 : 0.2, this.flatY, this.flatZ);
     cam.rotation.set(far ? -0.13 : 0, 0, 0);
   }
 
@@ -267,13 +268,11 @@ export class App {
         this.bladeFrom(hand, pose.transform);
         this.live[hand] = !pose.emulatedPosition || true;
       }
-      if (hand === this.pointer.hand) {
-        const r = frame.getPose(src.targetRaySpace, space);
-        if (r) {
-          const o = r.transform.orientation;
-          this.pointer.origin.copy(r.transform.position);
-          this.pointer.dir.set(0, 0, -1).applyQuaternion(Q.set(o.x, o.y, o.z, o.w));
-        }
+      if (hand === this.pointer.hand && pose) {
+        // You point with the blade itself.
+        const p = this.poses[hand];
+        this.pointer.origin.set(p[0], p[1], p[2]);
+        this.pointer.dir.set(p[3] - p[0], p[4] - p[1], p[5] - p[2]).normalize();
       }
       const g = src.gamepad;
       if (!g) continue;
@@ -323,7 +322,7 @@ export class App {
       if (!!block !== !!this.aimed && block) this.buzz(this.pointer.hand, 0.15, 12);
       this.aimed = block;
       if (this.panel.over(a)) this.buzz(this.pointer.hand, 0.15, 12);
-      for (let i = 0; i < 2; i++) this.sabers.ray(i, this.pointer.origin, this.pointer.dir, i === this.pointer.hand && this.live[i] ? (hit ? hit.dist : 3) : 0);
+      for (let i = 0; i < 2; i++) this.sabers.ray(i, this.pointer.origin, this.pointer.dir, i === this.pointer.hand && this.live[i] ? (hit ? hit.dist : 3) : 0, 1);
       this.sabers.dot.visible = !!hit;
       if (hit) this.sabers.dot.position.copy(hit.point).addScaledVector(this.pointer.dir, -0.004);
     } else { this.sabers.noRays(); if (this.state !== 'paused') { this.sabers.hide(0); this.sabers.hide(1); } }
