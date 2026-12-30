@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { HANDS } from './colors.js';
 
 const VERTS = 24000;
-const LIFE = 0.8;
+const LIFE = 0.5;
 const SPARKS = 1536;
 
 const q = new THREE.Quaternion();
@@ -42,7 +42,7 @@ export class Debris {
           vPart = info.x; vHand = info.y; vAge = age;
           if (age < 0.0 || age > ${LIFE.toFixed(2)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           float a = axis.w * age;
-          float size = 1.0 - smoothstep(${(LIFE * 0.55).toFixed(2)}, ${LIFE.toFixed(2)}, age);
+          float size = 1.0 - smoothstep(${(LIFE * 0.25).toFixed(2)}, ${LIFE.toFixed(2)}, age);
           vec3 p = origin + turn(position, axis.xyz, a) * size + vel * age + vec3(0.0, -4.9, 0.0) * age * age;
           vN = turn(normal, axis.xyz, a);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -56,7 +56,7 @@ export class Debris {
           float l = 0.58 + 0.42 * max(0.0, dot(normalize(vN), vec3(0.12, 0.62, 0.77)));
           vec3 col = c * l * l;
           // The inside of the block is hot when it opens and cools as it falls.
-          if (vPart > 1.5) col = mix(vec3(1.0), c * 1.25, smoothstep(0.03, 0.35, vAge));
+          if (vPart > 1.5) col = mix(vec3(1.0), c * 1.25, smoothstep(0.02, 0.28, vAge));
           else if (vPart > 0.5) col = vec3(1.0);
           gl_FragColor = vec4(col, 1.0);
           #include <colorspace_fragment>
@@ -127,14 +127,14 @@ export class Debris {
       const start = this.head;
       const count = this.clip(sh, n.x * s, n.y * s, n.z * s, d * s, e.hand, now);
       if (!count) continue;
-      const vx = (e.dx / dl) * push + e.nx * s * 2.1;
-      const vy = (e.dy / dl) * push + e.ny * s * 2.1 + 0.6;
-      const vz = (e.dz / dl) * push * 0.5 + e.nz * s * 2.1 + Math.min(1.6, noteSpeed * 0.07);
+      const vx = (e.dx / dl) * push + e.nx * s * 2.6;
+      const vy = (e.dy / dl) * push + e.ny * s * 2.6 + 0.6;
+      const vz = (e.dz / dl) * push * 0.5 + e.nz * s * 2.6 + Math.min(1.6, noteSpeed * 0.07);
       // Halves roll away from the blade, around the direction it travelled.
       const r = 4 + Math.min(5, e.speed * 0.25);
       this.fill(start, count, o.pos, [vx, vy, vz], [(e.dx / dl) * s, (e.dy / dl) * s, (e.dz / dl) * s, -r]);
     }
-    const amount = 10 + Math.min(26, Math.round(e.speed * 1.6));
+    const amount = o.kind === 'link' ? 4 : 10 + Math.min(26, Math.round(e.speed * 1.6));
     this.sparks(o.pos, [e.dx / dl, e.dy / dl, e.dz / dl], [e.nx, e.ny, e.nz], amount, e.speed, e.hand, now);
   }
 

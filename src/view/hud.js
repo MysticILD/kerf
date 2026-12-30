@@ -106,7 +106,7 @@ export function digits(n) {
 }
 
 const POPS = 40;
-const POP_LIFE = 0.75;
+const POP_LIFE = 0.65;
 
 export class Hud {
   constructor(scene) {
@@ -141,7 +141,7 @@ export class Hud {
 
   points(e, now) {
     const good = e.points / e.max;
-    const h = good > 0.995 ? 0.5 : 0.3 + 0.12 * good;
+    const h = good > 0.995 ? 0.42 : 0.24 + 0.12 * good;
     this.add(digits(e.points), e.x, e.y, now, h, good > 0.9 ? WHITE : GREY);
   }
 
@@ -154,8 +154,9 @@ export class Hud {
       const k = (now - p.born) / POP_LIFE;
       if (k < 0 || k > 1) continue;
       const out = 1 - (1 - k) ** 4;
-      const x = p.x * (1 + 0.9 * out);
-      const y = p.y + (0.35 - p.y) * out * 0.75;
+      // They leave to the side, so that the lanes stay clear for what comes next.
+      const x = p.x + (Math.sign(p.x || 1) * (1.45 + Math.abs(p.x) * 0.9) - p.x) * out;
+      const y = p.y + (0.62 - p.y) * out * 0.8;
       g.text(p.parts, x, y, -1.6 - 6.2 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
     }
     const L = 0.42;

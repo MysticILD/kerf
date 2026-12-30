@@ -19,7 +19,8 @@ function cutBlock(p, x, y, w, h, label, size, id, act) {
   const lean = h * 0.42;
   const gap = Math.max(6, h * 0.07);
   const drop = h * 0.045;
-  const mid = x + w * 0.5;
+  p.type(size, 800, BIG);
+  const mid = Math.max(x + w * 0.5, x + w * 0.05 + c.measureText(label).width + lean / 2 + gap + 14);
   c.fillStyle = LEFT;
   c.beginPath();
   c.moveTo(x, y - drop); c.lineTo(mid + lean / 2 - gap / 2, y - drop); c.lineTo(mid - lean / 2 - gap / 2, y + h - drop); c.lineTo(x, y + h - drop);
@@ -153,7 +154,7 @@ export function songs(p, app) {
     arrow('page-down', y0 + 6 * rh - 12 - 220, false, app.page + 1 < app.pages);
     p.text(String(app.page + 1), bx + 36, y0 + 3 * rh + 8, { size: 44, weight: 700, align: 'center' });
   }
-  if (app.song) detail(p, app, 1220);
+  if (app.song && !app.message) detail(p, app, 1220);
 }
 
 function detail(p, app, x) {
@@ -301,9 +302,9 @@ export function results(p, app) {
   const s = app.song;
   p.text(r.failed ? 'Failed' : r.rank, PAD - 6, 400, { size: r.failed ? 250 : 400, weight: 800, face: BIG });
   const x = 860;
-  p.wrap(s.title, x, 160, 92, W - x - PAD, 2, { size: 100, weight: 800, face: BIG });
-  p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x, 330, { size: 38, color: GREY, max: W - x - PAD });
-  p.text(diffName(app.diff), x, 390, { size: 44, weight: 700 });
+  const n = p.wrap(s.title, x, 170, 92, W - x - PAD, 2, { size: 100, weight: 800, face: BIG });
+  p.text(`${s.artist ? `${s.artist}, ` : ''}mapped by ${s.mapper}`, x, 140 + n * 92, { size: 38, color: GREY, max: W - x - PAD });
+  p.text(diffName(app.diff), x, 200 + n * 92, { size: 44, weight: 700 });
   p.text(thousands(r.score), PAD, 560, { size: 130, weight: 800, face: BIG });
   p.text(`${(r.percent * 100).toFixed(1)}%`, PAD, 640, { size: 60, weight: 500 });
   if (r.newBest) p.text('New best', PAD + 220, 640, { size: 48, weight: 700, color: '#ffc21f' });
@@ -331,7 +332,7 @@ export function results(p, app) {
     };
     bar('Wind-up', r.pre * 70, 70, 510);
     bar('Follow-through', r.post * 30, 30, 606);
-    bar('Centre', r.acc, 15, 702);
+    bar('Center', r.acc, 15, 702);
   }
   if (r.timeN > 20) {
     const ms = Math.round(r.early * 1000);

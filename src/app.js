@@ -189,8 +189,7 @@ export class App {
     if (frame && this.session) this.readHands(frame);
     if (this.state === 'playing') this.play1(now, dt);
     else {
-      this.t2 = (this.t2 || 0) + dt;
-      if (this.state === 'menu' || this.state === 'results' || this.state === 'paused') this.menuFrame(dt);
+      this.menuFrame(dt);
     }
     this.debris.frame(this.now % 3600);
     this.hall.frame(this.t, dt);
@@ -209,7 +208,7 @@ export class App {
 
   flatCamera() {
     const cam = this.camera;
-    const far = this.state === 'playing' || this.state === 'paused';
+    const far = this.state === 'playing' || (this.state === 'paused' && this.waiting > 0);
     const y = far ? 1.95 : 1.45;
     const z = far ? 2.05 : 0;
     const f = this.flatZ === undefined ? 1 : 0.12;
@@ -304,7 +303,6 @@ export class App {
       this.waiting -= dt;
       if (this.waiting <= 0) this.go();
     }
-    this.hud.frame2?.();
   }
 
   press() {

@@ -35,7 +35,8 @@ export class Walls {
           float hw = fwidth(h);
           float hatch = smoothstep(0.62 - hw, 0.62 + hw, abs(fract(h) - 0.5) * 2.0);
           hatch = mix(hatch, 0.38, smoothstep(0.3, 0.8, hw));
-          float a = max(rim * 0.95, 0.05 + 0.13 * hatch);
+          // Only the near sides are hatched. The far ones show their edges, faintly.
+          float a = gl_FrontFacing ? max(rim * 0.95, 0.05 + 0.15 * hatch) : rim * 0.3;
           gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
         }`,
@@ -74,18 +75,18 @@ export class Arcs {
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: {
-        t: { value: 0 }, njs: { value: 10 }, half: { value: 1 }, headZ: { value: 0 }, lift: { value: 0 },
+        t: { value: 0 }, njs: { value: 10 }, seen: { value: 1 }, headZ: { value: 0 }, lift: { value: 0 },
         colA: { value: HANDS[0] }, colB: { value: HANDS[1] }, held: { value: new THREE.Vector2() },
       },
       vertexShader: /* glsl */ `
-        uniform float t; uniform float njs; uniform float half; uniform float headZ; uniform float lift; uniform vec2 held;
+        uniform float t; uniform float njs; uniform float seen; uniform float headZ; uniform float lift; uniform vec2 held;
         attribute vec4 info; // hand, across, along, turn
         varying vec2 vU; varying float vHand; varying float vNear; varying float vHeld;
         void main() {
           float d = position.z - t; // seconds until this point meets the player
           float ahead = ${CUT_PLANE.toFixed(2)} + headZ + d * njs;
           vHand = info.x; vU = vec2(info.y, info.z);
-          vNear = clamp(1.0 - d / (half * 0.85), 0.0, 1.0) * step(-0.02, d);
+          vNear = clamp(1.0 - d / (seen * 0.85), 0.0, 1.0) * step(-0.02, d);
           vHeld = info.x < 0.5 ? held.x : held.y;
           vec3 p = vec3(position.x, position.y + lift, -ahead);
           float c = cos(info.w), s = sin(info.w);
@@ -155,7 +156,7 @@ export class Arcs {
     if (a < 0) return;
     this.mesh.geometry.setDrawRange(a, b - a);
     const u = this.mat.uniforms;
-    u.t.value = t; u.njs.value = jump.njs; u.half.value = jump.half; u.headZ.value = -head[2]; u.lift.value = lift;
+    u.t.value = t; u.njs.value = jump.njs; u.seen.value = jump.half; u.headZ.value = -head[2]; u.lift.value = lift;
     u.held.value.set(held[0], held[1]);
   }
 }
