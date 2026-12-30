@@ -38,14 +38,14 @@ const SURFACE = /* glsl */ `
 
   // Distance to the bright mark, and to the edge of the sunken face it lies in.
   vec2 marks(vec2 p, float kind) {
-    if (kind > 2.5) return vec2(rbox(p, vec2(0.075, 0.011), 0.011), rbox(p, vec2(0.16, 0.033), 0.02));
+    if (kind > 2.5) return vec2(rbox(p, vec2(0.05, 0.008), 0.008), rbox(p, vec2(0.16, 0.033), 0.02));
     vec2 c = kind > 1.5 ? vec2(0.0, ${(BLOCK * HEAD.up).toFixed(4)}) : vec2(0.0);
     vec2 h = vec2(0.188, kind > 1.5 ? ${(0.188 - (BLOCK * (1 - HEAD.h)) / 2).toFixed(4)} : 0.188);
     float face = rbox(p - c, h, 0.034);
-    if (kind > 0.5 && kind < 1.5) return vec2(length(p) - 0.078, face);
+    if (kind > 0.5 && kind < 1.5) return vec2(length(p) - 0.05, face);
     // The wedge shows where the blade goes in and points the way it runs.
     // It is already split down the middle, where the blade should go.
-    return vec2(max(tri(p, 0.142, 0.138, kind > 1.5 ? 0.02 : -0.012) - 0.016, 0.0085 - abs(p.x)), face);
+    return vec2(max(tri(p, 0.092, 0.142, kind > 1.5 ? 0.066 : 0.05) - 0.011, 0.006 - abs(p.x)), face);
   }
 `;
 // Thick clear glass in the block's colour. The eye's ray is bent where it goes in and followed to where
@@ -83,6 +83,9 @@ const GLASS = /* glsl */ `
     float z0 = h.z * 0.66, z1 = h.z * 0.5;
     float gone = 0.0; vec3 mark = vec3(0.0);
     float a = fwidth(p.x) + fwidth(p.y) + 0.0006;
+    // Far off the mark is a little larger, so that it can be read early, and settles to its size on the way in.
+    float grow = 1.0 + 0.4 * smoothstep(4.0, 13.0, distance(w, cameraPosition));
+    vec2 pin = vec2(0.0, kind < 0.5 || (kind > 1.5 && kind < 2.5) ? 0.11 : 0.0);
     #ifdef PLAIN
     const int PLATES = 1; // in the floor it is only a dim picture
     #else
@@ -93,7 +96,7 @@ const GLASS = /* glsl */ `
       float s = (z - p.z) / (d.z + (d.z < 0.0 ? -0.00001 : 0.00001));
       if (s < 0.0 || s > t) continue;
       vec2 at = (p + d * s).xy;
-      float dist = marks(at, kind).x;
+      float dist = marks(pin + (at - pin) / grow, kind).x * grow;
       float on = smoothstep(a * 0.6, -a * 0.6, dist) * (1.0 - gone);
       bool front = i == 0 && d.z < 0.0 || i == 3 && d.z > 0.0;
       mark += on * (front ? vec3(3.6) + hue * 0.2 : hue * 1.5 + 0.35);
