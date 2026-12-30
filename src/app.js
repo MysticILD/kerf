@@ -26,6 +26,7 @@ export class App {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     this.renderer.setClearColor('#000');
+    this.renderer.getContext().depthRange(0, 0.5); // see behind() in view/shared.js
     this.renderer.xr.enabled = true;
     this.renderer.xr.setReferenceSpaceType('local-floor');
     this.scene = new THREE.Scene();

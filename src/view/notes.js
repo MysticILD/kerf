@@ -1,7 +1,7 @@
 // Blocks, bombs and chain links, all drawn in a few instanced calls.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ENV, COMMON, SCREEN, SHOW, U } from './shared.js';
+import { ENV, COMMON, SCREEN, SHOW, U, behind } from './shared.js';
 
 export const BLOCK = 0.47;
 const MAX = 256;
@@ -44,81 +44,97 @@ const SURFACE = /* glsl */ `
     float face = rbox(p - c, h, 0.034);
     if (kind > 0.5 && kind < 1.5) return vec2(length(p) - 0.078, face);
     // The wedge shows where the blade goes in and points the way it runs.
-    return vec2(tri(p, 0.142, 0.138, kind > 1.5 ? 0.02 : -0.004) - 0.016, face);
+    // It is already split down the middle, where the blade should go.
+    return vec2(max(tri(p, 0.142, 0.138, kind > 1.5 ? 0.02 : -0.012) - 0.016, 0.0085 - abs(p.x)), face);
   }
 `;
-const LACQUER = /* glsl */ `
-  vec3 surface(vec3 p, vec3 n, vec3 N, vec3 V, vec3 w, vec3 col, float kind) {
-    vec2 m = marks(p.xy, kind);
-    float mark = m.x, edge = m.y;
-    float front = smoothstep(0.85, 0.95, n.z);
-    float a = fwidth(p.x) + fwidth(p.y) + 0.0003;
-    float sink = smoothstep(a, -a, edge) * front;
-    float groove = smoothstep(0.005 + a, 0.005 - a, abs(edge)) * min(1.0, 0.009 / a) * front;
-    // Satin paint: deep colour underneath, a clear coat that mirrors the lamps.
-    float up = N.y * 0.5 + 0.5;
-    float key = max(dot(N, vec3(-0.31, 0.62, 0.72)), 0.0);
-    vec3 paint = col * mix(1.0, 0.72, sink);
-    vec3 c = paint * (0.16 + 0.34 * up + 0.95 * key) + paint * bladeLight(w, N) * 0.055;
-    float f = 0.045 + 0.75 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
-    c += env(reflect(-V, N), 0.07 + 0.3 * sink) * f * mix(1.0, 0.6, sink) * 1.3;
-    c *= 1.0 - 0.8 * groove;
-    // The mark is a lamp let into the face: it lights the paint around it.
-    c += col * 0.8 * exp(-max(mark, 0.0) * 30.0) * sink;
-    return mix(c, vec3(3.4) + col * 0.25, smoothstep(a * 0.7, -a * 0.7, mark) * front);
-  }
-`;
+// Thick clear glass in the block's colour. The eye's ray is bent where it goes in and followed to where
+// it comes out again, so the far edges and the mark inside shift against each other as they would.
 const GLASS = /* glsl */ `
-  vec3 surface(vec3 p, vec3 n, vec3 N, vec3 V, vec3 w, vec3 col, float kind) {
-    float mark = marks(p.xy, kind).x;
-    float front = smoothstep(0.85, 0.95, n.z);
-    float a = fwidth(p.x) + fwidth(p.y) + 0.0003;
-    // Cast glass: the light goes through and comes out in the block's own colour.
-    vec3 T = refract(-V, N, 0.68);
-    float facing = max(dot(N, V), 0.0);
-    vec3 deep = env(T, 0.25);
-    float thick = clamp(0.5 - p.y / ${BLOCK.toFixed(2)}, 0.0, 1.0);
-    vec3 c = col * (0.1 + 0.55 * dot(deep, vec3(0.4)) + 1.0 * thick * thick * thick);
-    // Light gathers along the edges
-    float rim = 1.0 - max(max(abs(n.x), abs(n.y)), abs(n.z));
-    c += (col * 2.2 + 0.18) * smoothstep(0.0, 0.2, rim) * (0.6 + 0.4 * N.y);
-    c += col * bladeLight(w, N) * 0.05;
-    float f = 0.05 + 0.95 * pow(1.0 - facing, 5.0);
-    c += env(reflect(-V, N), 0.03) * f * 1.2;
-    // The mark is frosted into the face
-    c += col * 0.7 * exp(-max(mark, 0.0) * 40.0) * front;
-    c = mix(c, vec3(2.9, 2.8, 2.65) + col * 0.3, smoothstep(a * 0.7, -a * 0.7, mark) * front);
+  uniform vec3 half3[4];
+  varying vec3 vE; // the eye, seen from the block
+  varying vec3 vRx; varying vec3 vRy; // the block's own right and up, in the world
+  vec3 world(vec3 d) { return vRx * d.x + vRy * d.y + cross(vRx, vRy) * d.z; }
+
+  vec3 surface(vec3 p, vec3 n, vec3 w, vec3 col, float kind, float cap) {
+    vec3 h = half3[int(kind + 0.5)];
+    vec3 mid = vec3(0.0, kind > 1.5 && kind < 2.5 ? ${(BLOCK * HEAD.up).toFixed(4)} : 0.0, 0.0);
+    vec3 look = normalize(p - vE);
+    vec3 d = refract(look, n, 0.7);
+    vec3 k = (sign(d) * h - (p - mid)) / (d + vec3(0.00001));
+    float t = max(min(k.x, min(k.y, k.z)), 0.0);
+    vec3 q = p - mid + d * t; // where the ray leaves
+    vec3 far = h - abs(q);
+    vec3 m = step(far, min(far.yzx, far.zxy)) * sign(q);
+    float edge = far.x + far.y + far.z - max(far.x, max(far.y, far.z)); // to the nearest edge of the far side
+    vec3 hue = col / max(col.r, max(col.g, col.b));
+    vec3 keep = exp(-(1.12 - hue) * t * 6.0); // what the glass lets through
+    float up = dot(world(m), vec3(0.0, 1.0, 0.0));
+
+    vec3 c = env(world(normalize(mix(d, look, 0.6))), 0.12) * keep * 1.5;
+    c += col * (0.09 + 0.2 * (1.0 - exp(-t * 4.0)));        // light caught in the glass itself
+    c += col * keep * (0.10 + 0.26 * max(-up, 0.0) + 0.10 * max(up, 0.0));
+    c += (hue * 0.9 + 0.1) * keep * exp(-edge * 75.0) * 1.15;  // far edges
+    c += col * bladeLight(w, world(n)) * 0.05;
+
+    // The mark: a plate of white light set into the glass, thick enough to have sides
+    float z0 = h.z * 0.66, z1 = h.z * 0.5;
+    float gone = 0.0; vec3 mark = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      float z = mix(z0, z1, float(i) / 3.0);
+      float s = (z - p.z) / (d.z + (d.z < 0.0 ? -0.00001 : 0.00001));
+      if (s < 0.0 || s > t) continue;
+      vec2 at = (p + d * s).xy;
+      float dist = marks(at, kind).x;
+      float a = fwidth(p.x) + fwidth(p.y) + 0.0006;
+      float on = smoothstep(a * 0.6, -a * 0.6, dist) * (1.0 - gone);
+      bool front = i == 0 && d.z < 0.0 || i == 3 && d.z > 0.0;
+      mark += on * (front ? vec3(3.6) + hue * 0.2 : hue * 1.5 + 0.35);
+      if (i == 0) c += col * 0.55 * exp(-max(dist, 0.0) * 26.0) * keep;
+      gone += on;
+    }
+    c = c * (1.0 - gone) + mark;
+
+    // The outside: a clear reflection, and edges ground to a bevel that catch every light
+    vec3 N = world(n);
+    float f = 0.045 + 0.95 * pow(1.0 - max(dot(-look, n), 0.0), 5.0);
+    c = c * (1.0 - f) + env(reflect(world(look), N), 0.02) * f * 1.5;
+    float bevel = smoothstep(0.03, 0.3, 1.0 - max(max(abs(n.x), abs(n.y)), abs(n.z))) * (1.0 - cap);
+    c += (hue * 1.5 + 0.32) * bevel * (0.42 + 0.58 * max(N.y * 0.8 + N.z * 0.5, 0.0));
     return c;
   }
 `;
-export const surfaceCode = (look) => `${COMMON}${ENV[look]}${SURFACE}${look === 'hall' ? LACQUER : GLASS}`;
+const halves = [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, HEAD.h / 2, 0.5], [0.43, 0.105, 0.43]].map((v) => new THREE.Vector3(...v).multiplyScalar(BLOCK));
+export const GLASS_UNIFORMS = { ...U, half3: { value: halves } };
+export const surfaceCode = (look) => `${COMMON}${ENV[look]}${SURFACE}${GLASS}`;
 
 const VERT = /* glsl */ `
   attribute float hand;
-  varying vec3 vP; varying vec3 vN; varying vec3 vW; varying vec3 vNW; varying vec3 vV; varying float vHand; varying float vMirror;
+  varying vec3 vP; varying vec3 vN; varying vec3 vW; varying vec3 vE; varying vec3 vRx; varying vec3 vRy; varying float vHand; varying float vMirror;
   void main() {
     vHand = hand;
     vP = position; vN = normal;
-    vNW = mat3(instanceMatrix) * normal;
+    vRx = instanceMatrix[0].xyz; vRy = instanceMatrix[1].xyz;
     vec4 w = instanceMatrix * vec4(position, 1.0);
     vW = w.xyz;
     // In the floor's mirror image the eye is under the floor.
     vMirror = modelMatrix[1][1];
-    vV = vec3(cameraPosition.x, cameraPosition.y * vMirror, cameraPosition.z) - vW;
+    vec3 eye = vec3(cameraPosition.x, cameraPosition.y * vMirror, cameraPosition.z) - instanceMatrix[3].xyz;
+    vE = eye * mat3(instanceMatrix);
     gl_Position = projectionMatrix * modelViewMatrix * w;
   }
 `;
 const blockMaterial = (look, kind) => new THREE.ShaderMaterial({
-  uniforms: { ...U, kind: { value: KIND[kind] } },
+  uniforms: { ...GLASS_UNIFORMS, kind: { value: KIND[kind] } },
   vertexShader: VERT,
   fragmentShader: /* glsl */ `
     precision highp float;
     uniform float kind;
-    varying vec3 vP; varying vec3 vN; varying vec3 vW; varying vec3 vNW; varying vec3 vV; varying float vHand; varying float vMirror;
+    varying vec3 vP; varying vec3 vN; varying vec3 vW; varying float vHand; varying float vMirror;
     ${surfaceCode(look)}
     void main() {
       vec3 col = vHand < 0.5 ? hands[0] : hands[1];
-      vec3 c = surface(vP, normalize(vN), normalize(vNW), normalize(vV), vW, col, kind);
+      vec3 c = surface(vP, normalize(vN), vW, col, kind, 0.0);
       if (vMirror < 0.0) c *= exp(-vW.y * 0.55);
       gl_FragColor = vec4(c, 1.0);
       ${SHOW}
@@ -182,6 +198,7 @@ export class Notes {
       const mesh = new THREE.InstancedMesh(g, mat, MAX);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const twin = new THREE.InstancedMesh(g, mat, MAX);
+      behind(twin);
       twin.instanceMatrix = mesh.instanceMatrix; // the same blocks, seen in the floor
       for (const m of [mesh, twin]) { m.frustumCulled = false; m.count = 0; }
       scene.add(mesh);
@@ -208,6 +225,7 @@ export class Notes {
     }));
     this.spots.frustumCulled = false;
     this.spots.renderOrder = 2;
+    behind(this.spots);
     scene.add(this.spots);
   }
 

@@ -133,3 +133,11 @@ export const ENV = {
 
 // Light laid over a picture without ever burning out what is behind it.
 export const SCREEN = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor };
+
+// The place always lies behind whatever moves. Charts may send blocks in from any side, through what
+// would be solid rock, and they must never be hidden by it. So the place gets the far half of the depth.
+export function behind(mesh) {
+  mesh.onBeforeRender = (r) => r.getContext().depthRange(0.5, 1);
+  mesh.onAfterRender = (r) => r.getContext().depthRange(0, 0.5);
+  return mesh;
+}

@@ -15,6 +15,7 @@ await page.evaluate(async (title, diff, from, look) => {
   k.go = function () { delete this.go; this.from = from; this.game.reset(from); g(); k.renderer.setAnimationLoop(null); };
   k.play({ watch: true });
 }, title, +diff, +times[0] - 5, look);
+await page.evaluate(() => kerf.stage.place.ready);
 await page.waitForFunction('kerf.state === "playing" || kerf.message', { timeout: 30000 });
 let i = 0;
 for (const T of times) {

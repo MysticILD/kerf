@@ -105,6 +105,14 @@ export function digits(n) {
   return d;
 }
 
+// Where the numbers live: [x, y, z, turn, height]. In the quarry they are cut into the two slabs by the track.
+const on = (cx, cz, half, deg, y, h, side = 0) => { const a = (deg * Math.PI) / 180; return [cx + Math.sin(a) * half + Math.cos(a) * side, y, cz + Math.cos(a) * half - Math.sin(a) * side, a, h]; };
+const PLACES = {
+  hall: { combo: on(-3.625, -7.485, 0.15, 13, 1.24, 1.15), word: on(-3.625, -7.485, 0.15, 13, 0.86, 0.34), mult: on(3.45, -7.1, 0.415, -10, 0.98, 1.0), pct: on(3.45, -7.1, 0.415, -10, 0.6, 0.34), bar: on(-3.625, -7.485, 0.15, 13, 0.6, 1.5) },
+  shore: { combo: [-3.1, 1.95, -6.4, 0.42, 0.95], word: [-3.1, 1.52, -6.4, 0.42, 0.34], mult: [3.1, 1.95, -6.4, -0.42, 0.95], pct: [3.1, 1.52, -6.4, -0.42, 0.34], bar: [-3.1, 1.32, -6.4, 0.42, 1.3] },
+};
+const DARK = new THREE.Color('#000000');
+
 const POPS = 40;
 const POP_LIFE = 0.65;
 
@@ -131,7 +139,13 @@ export class Hud {
     this.group.visible = false;
   }
 
-  setLook(look) { GREY.set(look === 'hall' ? '#b4b5b8' : '#f3ece2'); }
+  setLook(look) {
+    this.at = PLACES[look];
+    const [x, y, z, a, w] = this.at.bar;
+    this.bar.scale.set(w, 0.045, 1);
+    this.bar.position.set(x, y, z);
+    this.bar.rotation.y = a;
+    GREY.set(look === 'hall' ? '#b4b5b8' : '#f3ece2'); }
 
   show(on) { this.group.visible = on; if (!on) { this.g.begin(); this.g.end(); this.pops.forEach((p) => { p.born = -9; }); } }
 
@@ -161,13 +175,17 @@ export class Hud {
       const y = p.y + (0.16 - p.y) * out;
       g.text(p.parts, x, y, -1.6 - 6.8 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
     }
-    const L = 0.42;
-    g.text(digits(game.combo), -3.1, 1.95, -6.4, 0.95, WHITE, 1, 0.5, L);
-    g.text(WORD_COMBO, -3.1, 1.52, -6.4, 0.34, GREY, 1, 0.5, L);
-    g.text(MULT[game.meter.level], 3.1, 1.95, -6.4, 0.95, WHITE, 1, 0.5, -L);
+    const put = (parts, [x, y, z, turn, h], color) => {
+      // A cut has depth: its upper left wall lies in shadow.
+      if (this.at === PLACES.hall) g.text(parts, x - h * 0.016, y + h * 0.018, z - 0.004, h, DARK, 0.75, 0.5, turn);
+      g.text(parts, x, y, z, h, color, 1, 0.5, turn);
+    };
+    put(digits(game.combo), this.at.combo, WHITE);
+    put(WORD_COMBO, this.at.word, GREY);
+    put(MULT[game.meter.level], this.at.mult, WHITE);
     const pct = Math.round(game.percent * 1000);
     if (pct !== this.lastPct) { this.lastPct = pct; this.pctParts = `${(pct / 10).toFixed(1)}%`.split(''); }
-    g.text(this.pctParts, 3.1, 1.52, -6.4, 0.34, GREY, 1, 0.5, -L);
+    put(this.pctParts, this.at.pct, GREY);
     g.end();
     this.bar.material.uniforms.k.value = game.energy;
   }

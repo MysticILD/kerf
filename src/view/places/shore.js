@@ -1,7 +1,7 @@
 // A black timber pier that runs out over still water at dusk. Lamps on thin poles stand in the water on
 // both sides. The sky, the hills and the water are one big dome, so all of it costs a single draw.
 import * as THREE from 'three';
-import { COMMON, ENV, SHOW, U } from '../shared.js';
+import { COMMON, ENV, SHOW, U, behind } from '../shared.js';
 
 const HALF = 1.34; // half the pier's width
 const DEEP = 0.9; // how far the water lies under the boards
@@ -76,7 +76,7 @@ export class Shore {
     this.solid = [];
     const u = { ...U, left: { value: lamps[2] }, right: { value: lamps[3] }, over: { value: lamps[1] }, end: { value: lamps[0][0] }, lane: { value: lamps[4] } };
     const add = (g, m, order) => {
-      const mesh = new THREE.Mesh(g, m);
+      const mesh = behind(new THREE.Mesh(g, m));
       mesh.frustumCulled = false;
       mesh.renderOrder = order;
       scene.add(mesh);

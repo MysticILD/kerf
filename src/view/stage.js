@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { HANDS } from './colors.js';
 import { U } from './shared.js';
-import { Hall } from './places/hall.js';
+import { Quarry } from './places/quarry.js';
 import { Shore } from './places/shore.js';
 
 const LEVELS = 5; // back, overhead, left, right, lane
@@ -11,10 +11,11 @@ const ROWS = 12; // lamps in a row down each side
 const PAST = 96; // how much of each group's light is remembered, in steps of 1/72 s
 const LAG = 3; // steps between one lamp and the next, so that light runs away from the player
 
-export const LOOKS = { hall: Hall, shore: Shore };
+export const LOOKS = { hall: Quarry, shore: Shore };
 
 export class Stage {
   constructor(scene, mirror, renderer) {
+    this.white = REST;
     this.scene = scene;
     this.renderer = renderer;
     this.mirror = mirror;
@@ -37,6 +38,7 @@ export class Stage {
     this.place?.dispose();
     this.place = new LOOKS[look](this.scene, this.mirror, this.lamps, this.renderer);
     this.still = true;
+    this.white = this.place.white ?? REST;
   }
 
   idle() {
@@ -44,7 +46,7 @@ export class Stage {
     this.own = false;
     this.target.fill(this.place?.rest ?? 0.3);
     this.fade.fill(2);
-    this.colors.forEach((c) => c.copy(REST));
+    this.colors.forEach((c) => c.copy(this.white));
   }
 
   // chart.lights, or the notes themselves when the chart has no plain light events
@@ -52,7 +54,7 @@ export class Stage {
     this.events = chart.lights;
     this.i = 0;
     this.own = chart.lights.filter((e) => e.type <= 4).length < 24 + chart.objects.length / 8;
-    if (this.own) { this.colors[2].copy(HANDS[0]); this.colors[3].copy(HANDS[1]); this.colors[4].copy(REST); }
+    if (this.own) { this.colors[2].copy(HANDS[0]); this.colors[3].copy(HANDS[1]); this.colors[4].copy(this.white); }
     this.target.fill(0.06);
     this.target[0] = 0.25;
   }
@@ -66,7 +68,7 @@ export class Stage {
       if (v === 0) { this.target[base] = 0; this.fade[base] = 14; return; }
       const hand = v >= 9 ? -1 : v >= 5 ? 0 : 1;
       if (hand >= 0) this.colors[base].copy(HANDS[hand]);
-      else this.colors[base].copy(REST);
+      else this.colors[base].copy(this.white);
       const kind = (v - 1) % 4; // on, flash, fade out, smooth change
       const p = Math.min(1, e.f || 0) * 0.85;
       if (kind === 0 || kind === 3) { this.target[base] = p * 0.6; this.fade[base] = 9; if (kind === 0) this.level[base] = Math.max(this.level[base], p * 0.6); }
@@ -96,7 +98,7 @@ export class Stage {
       this.clock -= 1;
       this.at = (this.at + 1) % PAST;
       for (let i = 0; i < LEVELS; i++) {
-        const c = this.moving ? this.colors[i] : REST;
+        const c = this.moving ? this.colors[i] : this.white;
         const l = this.moving ? this.level[i] : 0.25;
         this.past[i][this.at * 3] = c.r * l; this.past[i][this.at * 3 + 1] = c.g * l; this.past[i][this.at * 3 + 2] = c.b * l;
       }
@@ -106,7 +108,7 @@ export class Stage {
         const j = ((this.at - k * LAG + PAST * 2) % PAST) * 3;
         // Never quite dark: a chart may switch every lamp off, but the place should still be there.
         const b = BASE[i] * Math.max(0, 1 - 6 * Math.max(this.past[i][j], this.past[i][j + 1], this.past[i][j + 2]));
-        this.lamps[i][k].set(this.past[i][j] + REST.r * b, this.past[i][j + 1] + REST.g * b, this.past[i][j + 2] + REST.b * b);
+        this.lamps[i][k].set(this.past[i][j] + this.white.r * b, this.past[i][j + 1] + this.white.g * b, this.past[i][j + 2] + this.white.b * b);
       }
     }
     const v = (u, i) => { const p = this.lamps[i][1]; u.value.setRGB(p.x, p.y, p.z); };

@@ -1,0 +1,20 @@
+// npm run bake [samples]: works out the light of the quarry and writes public/quarry/light.webp
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { buildQuarry } from '../src/view/places/quarry-shape.js';
+const dir = process.env.BAKE_DIR || '/tmp/kerf-bake';
+mkdirSync(dir, { recursive: true });
+const { quads } = buildQuarry();
+const ALBEDO = [0.6, 0.5, 0.12, 0.25, 0];
+const W = 12 + 3 + 3 + 3 + 3 + 2 + 4 + 4;
+const b = new Float32Array(quads.length * W);
+quads.forEach((q, i) => b.set([...q.p.flat(), ...q.n, ...q.origin, ...q.e, ...q.f, ...q.size, ...q.rect, q.group, q.power || 1, ALBEDO[q.kind], q.thin ? 1 : 0], i * W));
+const head = new Int32Array([quads.length, quads.height]);
+writeFileSync(`${dir}/quads.bin`, Buffer.concat([Buffer.from(head.buffer), Buffer.from(b.buffer)]));
+const here = new URL('.', import.meta.url).pathname;
+execFileSync('gcc', ['-O3', '-march=native', '-ffast-math', '-o', `${dir}/trace`, `${here}trace.c`, '-lm', '-lpthread'], { stdio: 'inherit' });
+console.log(quads.length, 'faces,', quads.height, 'rows');
+console.time('light');
+execFileSync(`${dir}/trace`, [`${dir}/quads.bin`, `${dir}/light.bin`, process.argv[2] || '24'], { stdio: 'inherit' });
+console.timeEnd('light');
+execFileSync('python3', [`${here}pack.py`, dir, String(quads.height), `${here}../public/quarry`], { stdio: 'inherit' });

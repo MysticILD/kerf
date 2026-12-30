@@ -6,6 +6,7 @@
   "description": "A saber rhythm game for the Quest browser that plays charts from Beat Saver",
   "scripts": {
     "build": "node build.mjs",
+    "bake": "node bake/bake.mjs",
     "dev": "node build.mjs --serve",
     "test": "node --test test/cuts.test.js"
   },

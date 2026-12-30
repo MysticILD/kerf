@@ -11,9 +11,10 @@ const P = new THREE.Vector3();
 const Q = new THREE.Quaternion();
 const S = new THREE.Vector3();
 
-// A wall is a pane of thick glass: you see through it, and its edges catch the light.
+// A wall is a slab of smoked glass as thick as it is long. You see through its faces, while the edges are
+// left rough from the saw and hold the light.
 const pane = (look) => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  transparent: true, depthWrite: false, side: THREE.FrontSide,
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   uniforms: { ...U },
   vertexShader: /* glsl */ `
@@ -32,19 +33,21 @@ const pane = (look) => new THREE.ShaderMaterial({
     void main() {
       float dist = length(vV);
       vec3 V = vV / dist, N = normalize(vN);
-      if (!gl_FrontFacing) N = -N;
       vec3 e = vS * 0.5 - abs(vP);
       float edge = min(min(vO.x > 0.5 ? 9.0 : e.x, vO.y > 0.5 ? 9.0 : e.y), vO.z > 0.5 ? 9.0 : e.z);
+      vec2 q = vO.z > 0.5 ? vP.xy : vO.x > 0.5 ? vP.zy : vP.xz;
+      float rough = texture2D(noise, q * vec2(0.35, 1.3)).b;
       float w = fwidth(edge) + 0.0005;
-      float rim = smoothstep(0.009 + w, 0.009 - w * 0.5, edge) * min(1.0, 0.03 / w);
-      float inner = exp(-edge * 16.0);
-      float f = 0.03 + 0.3 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
-      vec3 tint = ${look === 'hall' ? 'vec3(1.0, 0.8, 0.52)' : 'vec3(1.0, 0.86, 0.66)'};
-      float front = gl_FrontFacing ? 1.0 : 0.3;
-      vec3 c = env(reflect(-V, N), 0.12) * f * 0.5 * front + tint * (0.006 + 0.05 * inner) * front + tint * rim * 1.5 * front;
+      // The frosted band runs out unevenly into the clear glass
+      float band = smoothstep(0.075 + 0.05 * rough + w, 0.02, edge) * min(1.0, 0.07 / w);
+      float rim = smoothstep(0.012 + w, 0.004, edge) * min(1.0, 0.018 / w);
+      float f = 0.04 + 0.5 * pow(1.0 - max(dot(N, V), 0.0), 4.0);
+      vec3 ice = ${look === 'hall' ? 'vec3(0.8, 0.95, 1.0)' : 'vec3(1.0, 0.9, 0.76)'};
+      float top = vO.y > 0.5 ? 1.0 : 0.55;
+      vec3 c = env(reflect(-V, N), 0.1) * f * 0.6 + ice * (0.012 + 0.2 * band * (0.4 + rough) * top + 0.75 * rim * top);
       gl_FragColor = vec4(c, 1.0);
       ${SHOW}
-      gl_FragColor.a = max((${look === 'hall' ? '0.1' : '0.12'} + 0.15 * inner) * front, rim * front);
+      gl_FragColor.a = clamp(0.34 + 0.4 * band + rim, 0.0, 1.0);
     }`,
 });
 
