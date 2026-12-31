@@ -706,6 +706,10 @@ export class App {
         if (Math.abs(p - h.power) > 0.05) h.shape(p, 0.8, 0.012);
       } else if (o.state !== 4 || late > 0.6) continue;
       else if (!game.goesOn(o, t)) { h.hush(0.045); continue; }
+      else {
+        const p = game.harder(o, t);
+        if (p > h.power + 0.04) h.shape(p, h.centre, 0.01);
+      }
       this.ringing[keep++] = h;
     }
     this.ringing.length = keep;

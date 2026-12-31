@@ -48,7 +48,7 @@ await page.evaluate(async (latency, early) => {
 }, latency, early);
 await page.waitForFunction('kerf.t > 18.5 || kerf.state !== "playing"', { timeout: 40000 });
 const out = await page.evaluate(() => {
-  const on = (ch, line = 0.03) => { const res = []; let i = 0, last = -1e9; for (const b of rec[ch]) for (const v of b) { if (Math.abs(v) > line && i - last > 16000) { res.push(i); last = i; } else if (Math.abs(v) > line && i - last <= 16000) { /* same sound */ } i++; } return res; };
+  const on = (ch, line = 0.03) => { const res = []; let i = 0, last = -1e9; for (const b of rec[ch]) for (const v of b) { if (Math.abs(v) > line && i - last > 19500) { res.push(i); last = i; } else if (Math.abs(v) > line && i - last <= 19500) { /* same sound */ } i++; } return res; };
   // Quiet sounds cross a line later than loud ones, so each is measured by its own loudness.
   const all = rec[1].flatMap((b) => [...b]);
   const b = on(1, 0.012).map((i) => { let top = 0; for (let k = i; k < i + 1500; k++) top = Math.max(top, Math.abs(all[k] || 0)); let k = Math.max(0, i - 900); while (Math.abs(all[k]) < top * 0.12) k++; return k; });

@@ -25,6 +25,9 @@ const EDGE = 14; // pixels at the edge of the glass that a finger doesn't have t
 const THUMB = 34; // and never less than this on the glass
 const MEMORY = 0.35; // seconds of swipe that are looked at
 
+// How strong a swipe is for the ear, by its speed in blocks per second
+const force = (speed) => rush(speed, SPEED, 50);
+
 const v = new Float64Array(3);
 const c0 = { x: 0, y: 0, z: 0 };
 const c1 = { x: 0, y: 0, z: 0 };
@@ -188,7 +191,7 @@ export class TouchGame extends Game {
     const e = this.info(this.emit('cut', o, o.c), f, i, h, way);
     e.mult = mult;
     const ran = this.before(f, i, h, way), rooms = this.rooms(h, way);
-    e.power = rush(speed / size, SPEED, 45) * (0.55 + 0.45 * Math.min(1, ran / Math.min(BEFORE * size, rooms[0])));
+    e.power = force(speed / size);
     e.centre = 1;
     if (o.kind === 'link') {
       this.score += 20 * mult;
@@ -214,8 +217,16 @@ export class TouchGame extends Game {
   swinging(o, t) {
     let best = 0;
     if (!this.onGlass(o, t, G)) return 0;
-    for (const f of this.fingers) best = Math.max(best, rush(this.pace(f, t) / Math.max(G.size, THUMB * 1.3), SPEED, 45));
+    for (const f of this.fingers) best = Math.max(best, force(this.pace(f, t) / Math.max(G.size, THUMB * 1.3)));
     return best;
+  }
+
+  // A cut counts from the edge of the block, when a finger has often only just set off. The sound isn't settled before
+  // it has gone through, so this is how strong the swipe has been so far.
+  harder(o, t) {
+    const r = this.runs.find((x) => x.o === o);
+    if (!r || t - r.t > 0.12) return 0;
+    return (r.top = Math.max(r.top || 0, force(this.pace(r.f, t) / r.size)));
   }
 
   goesOn(o, t) {

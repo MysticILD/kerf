@@ -23,6 +23,7 @@ class Hit {
   shape(power, centre, settle = 0) {
     const w = shapeOf(power, centre);
     this.power = power;
+    this.centre = centre;
     const now = this.ctx.currentTime;
     const put = (p, v) => { if (settle) p.setTargetAtTime(v, now, settle); else p.value = v; };
     put(this.level.gain, w.gain * this.share);
@@ -47,6 +48,25 @@ class Hit {
   sweep(to) { this.pan.pan.setTargetAtTime(clamp(to, -0.8, 0.8), Math.max(this.ctx.currentTime, this.at), 0.06); }
 }
 
+// Songs differ by 10 dB and more. Hits that are right for a quiet one drown in a loud one, so they go up with it:
+// by the level of the song's louder half, above 400 Hz, where a phone's speaker plays and hits have to be heard.
+const known = new WeakMap();
+function loudness(buffer) {
+  if (known.has(buffer)) return known.get(buffer);
+  const n = 4096, all = [], keep = Math.exp((-2 * Math.PI * 400) / buffer.sampleRate);
+  const a = buffer.getChannelData(0), b = buffer.getChannelData(buffer.numberOfChannels - 1);
+  for (let i = 0; i + n < a.length; i += n * 10) {
+    let y = 0, last = 0, sum = 0;
+    for (let k = i; k < i + n; k++) { const x = (a[k] + b[k]) / 2; y = keep * (y + x - last); last = x; sum += y * y; }
+    all.push(sum / n);
+  }
+  all.sort((x, y) => y - x);
+  const top = all.slice(0, Math.ceil(all.length / 2));
+  const db = 10 * Math.log10(top.reduce((s, x) => s + x, 0) / (top.length || 1) + 1e-9);
+  known.set(buffer, db);
+  return db;
+}
+
 export class Audio {
   constructor() {
     this.ctx = null;
@@ -60,6 +80,7 @@ export class Audio {
     this.startAt = 0;
     this.hits = {};
     this.volume = { music: 0.8, hits: 0.7 };
+    this.song = -40; // how loud the song is, dB
   }
 
   // Must be called from a press, or browsers keep the sound off.
@@ -127,7 +148,8 @@ export class Audio {
     this.volume = { music, hits };
     if (!this.ctx) return;
     this.music.gain.value = music * music;
-    this.fx.gain.value = hits * hits * 1.25;
+    const over = clamp(this.song + 17.5 + 40 * Math.log10((music + 0.01) / 0.8), 0, 4);
+    this.fx.gain.value = hits * hits * 1.25 * 10 ** (over / 20);
   }
 
   async decode(bytes) {
@@ -164,6 +186,7 @@ export class Audio {
   play(buffer, from, lead) {
     this.stop();
     this.measureLatency();
+    this.song = loudness(buffer);
     const s = this.ctx.createBufferSource();
     s.buffer = buffer;
     s.connect(this.music);

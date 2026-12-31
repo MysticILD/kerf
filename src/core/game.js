@@ -24,7 +24,7 @@ export class Meter {
 }
 
 // How strong a swing is for the ear: how fast the tip goes (metres per second) and how far the blade has come.
-const powerOf = (s) => rush(s.speed, 2.5, 34) * (0.55 + 0.45 * s.preSwing());
+const powerOf = (s) => rush(s.speed, 2, 30) * (0.65 + 0.35 * s.preSwing());
 
 export const maxPoints = (o) => (o.kind === 'link' ? 20 : o.chain ? 85 : 115);
 
@@ -243,6 +243,9 @@ export class Game {
 
   /** The swing of the hand that a note is for, right now, 0 to 1. */
   swinging(o) { return this.sabers[o.c].count > 2 ? powerOf(this.sabers[o.c]) : 0; }
+
+  /** How strong a cut turned out after all. A blade is at full speed when it cuts, a finger not yet. */
+  harder() { return 0; }
 
   /** What comes after a cut: false once the blade has stopped short, before the follow-through was done. */
   goesOn(o) {

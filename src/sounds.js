@@ -46,11 +46,12 @@ export function shapeOf(power, centre = 0.8) {
   const p = Math.min(1, Math.max(0, power));
   const edge = 1 - Math.min(1, Math.max(0, centre));
   return {
-    gain: 10 ** ((-9 + 10.5 * p ** 0.8 - 2.5 * edge) / 20),
-    top: 2000 * 2 ** (3.3 * p), // Hz, where its treble ends
-    low: -10 + 13 * p - 9 * edge, // dB, how much rumble it has
+    // Every cut has to be heard over the song, so what a weak one lacks most is not loudness but the rest.
+    gain: 10 ** ((-0.5 + 3.5 * p - 1.5 * edge) / 20),
+    top: 3400 * 2 ** (2.5 * p), // Hz, where its treble ends
+    low: -8 + 11 * p - 6 * edge, // dB, how much rumble it has
     rate: 0.88 + 0.22 * p,
-    rings: 0.045 + 0.45 * p ** 1.6, // seconds until it starts to die away
+    rings: 0.06 + 0.44 * p ** 1.5, // seconds until it starts to die away
     fade: 0.03 + 0.1 * p,
   };
 }
@@ -61,7 +62,7 @@ export function hitOf(pair, since, left, busy) {
   const room = Math.min(1, Math.max(0, (Math.min(since, left) - 0.1) / 0.3));
   const crowd = Math.min(1, Math.max(0, (busy - 2.5) / 5));
   return {
-    gain: (pair ? 0.85 : 1) * (0.8 + 0.2 * room) * (1 - 0.2 * crowd), // two at once are two sounds
+    gain: (pair ? 0.85 : 1) * (0.88 + 0.12 * room) * (1 - 0.12 * crowd), // two at once are two sounds
     until: left < 0.6 ? Math.max(0.04, left * 0.45) : 9,
     fade: Math.max(0.025, Math.min(0.12, left * 0.33)),
   };
