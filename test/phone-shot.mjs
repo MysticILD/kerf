@@ -5,16 +5,10 @@ const [way, song, diff, ...shots] = process.argv.slice(2);
 const { page, log, close } = await openPhone(way, { scale: +(process.env.SCALE || 2), before: `window.DeviceOrientationEvent.requestPermission = async () => 'granted';` });
 await page.evaluate((look) => { if (look) { kerf.settings.look = look; kerf.setLook(); } return kerf.stage.place.ready; }, process.env.LOOK || '');
 await page.waitForFunction('kerf.list.length >= 3');
-await page.evaluate((song, diff) => { Object.assign(kerf.settings, { follow: false, noFail: true, fingers: 'any' }); kerf.pick(kerf.list[song]); kerf.setDiff(kerf.song.diffs.find((d) => d.name === diff)); kerf.play(); }, +song, diff);
-await page.waitForFunction('kerf.phone.screens.asking', { timeout: 20000 });
-await page.evaluate(() => {
-  window.beat = setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 75, gamma: 0 })), 16);
-  [...document.querySelectorAll('.acts button')].pop().click();
-});
+await page.evaluate((song, diff) => { Object.assign(kerf.settings, { move: 'still', noFail: true, fingers: 'any' }); kerf.pick(kerf.list[song]); kerf.setDiff(kerf.song.diffs.find((d) => d.name === diff)); kerf.play(); }, +song, diff);
 await page.waitForFunction('kerf.state === "playing"', { timeout: 20000 });
 await page.evaluate(() => {
   const app = kerf, el = document.getElementById('view');
-  clearInterval(beat);
   app.renderer.setAnimationLoop(null);
   app.audio.stop();
   app.audio.sound = () => {};
@@ -29,7 +23,8 @@ await page.evaluate(() => {
   window.go = (to, [a = 0, b = 0, ...eye]) => {
     const from = Math.max(app.chart.objects[0].t - 2, to - 3.5);
     base = vt + 16 - from * 1000; app.t = from; app.game.reset(from); app.stage.seek(from); app.hud.pops.forEach((p) => { p.born = -9; }); plan = new Map();
-    app.last = vt; m.lean.set(0, 0);
+    app.last = vt; m.lean.set(0, 0); m.pos.set(0, 0, 0); m.vel.set(0, 0, 0);
+    kerf.settings.move = eye.length ? 'camera' : a || b ? 'tilt' : 'still';
     app.renderer.render = () => {};
     const G = {};
     while (app.audio.songTime(vt) < to) {

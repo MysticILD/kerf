@@ -35,12 +35,13 @@ The quarry's light is worked out beforehand by a small path tracer, one layer fo
 
 The page shows the phone version by itself. Hold the phone upright or on its side; swipe through the block in the menu to start.
 
-- **Slicing:** any number of fingers. A swipe has to run along the arrow, within 60 degrees, and cross the block within 0.13 seconds of its beat. A finger that rests or creeps cuts nothing, and going back the way you came doesn't count against you unless it's right on the block and the beat.
+- **Slicing:** any number of fingers. A swipe has to run along the arrow, within 60 degrees, and cross the block within 0.16 seconds before or 0.13 after its beat. A finger that rests or creeps cuts nothing, and going back the way you came doesn't count against you unless it's right on the block and the beat.
 - **Points:** the run-up to the block is worth 70, running on past it 30, the center 15. Best scores are kept apart from the headset's.
-- **Camera on:** the view does what the phone does in every direction. Turning comes from the motion sensors, moving from the back camera's picture. The pictures are looked at on the phone and thrown away.
-- **Camera off:** tilting swings the view around a point out on the track, far enough to get out of the way of walls.
-- **Center**, top right, makes the way you hold the phone straight ahead. It also catches up slowly by itself.
-- **Settings:** camera, whether any finger cuts any color or the left one red and the right one blue, vibration, sound delay.
+- **Phone motion** is a setting and starts off, so nothing moves but the blocks. *Tilt* lets you look around the track by tilting the phone, *Tilt and camera* also by moving it. Either way the blocks land where they would without it, so nothing slips away from under a finger, and walls only count when it's on.
+- **The camera's pictures** are looked at on the phone and thrown away.
+- **Center**, top right while motion is on, makes the way you hold the phone straight ahead. It also catches up slowly by itself.
+- **Full screen:** Android phones do it by themselves when a song starts. On an iPhone or iPad, Safari only does it for pages opened from the Home Screen: Share, then Add to Home Screen.
+- **Settings:** motion, whether any finger cuts any color or the left one red and the right one blue, vibration, sound delay.
 
 Songs come as Ogg Vorbis, which iPhones play since iOS 18.4. Android phones vibrate on a cut. iPhones have no vibration for pages; a page can make one of their switches knock on some versions of iOS (17.4 to 26.4 by what others report), and the game uses that where it works.
 

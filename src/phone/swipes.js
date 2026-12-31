@@ -8,17 +8,20 @@
 // which is the original's split, with lengths in place of angles.
 import { Game, maxPoints, pointsFor } from '../core/game.js';
 import { place } from '../core/jump.js';
-import { quatRotate, DEG } from '../core/vec.js';
+import { quatRotate, quatInvRotate, DEG } from '../core/vec.js';
+import { FIT, MID } from './layout.js';
 
-export const EARLY = 0.13; // seconds before the beat from which a block can be cut
+const SIZE = 0.47 * FIT.size; // metres
+export const EARLY = 0.16; // seconds before the beat from which a block can be cut
 export const LATE = 0.13;
 const WRONG = 0.065; // a swipe the wrong way only counts against you this close to the beat
 const CONE = 60; // degrees either side of the arrow
-const SPEED = 3.2; // blocks per second; anything slower is a finger resting, not a swipe
-const BEFORE = 1.05; // blocks of run-up for all 70 points
-const AFTER = 0.8; // blocks of follow-through for all 30
+const SPEED = 2.4; // blocks per second; anything slower is a finger resting, not a swipe
+const BEFORE = 0.9; // blocks of run-up for all 70 points
+const AFTER = 0.6; // blocks of follow-through for all 30
 const OFF = 0.64; // a line this many blocks off the middle gets none of the 15
 const REACH = 0.62; // how far from the middle a line may pass and still cut, in blocks
+const EDGE = 14; // pixels at the edge of the glass that a finger doesn't have to reach
 const THUMB = 34; // and never less than this on the glass
 const MEMORY = 0.35; // seconds of swipe that are looked at
 
@@ -61,6 +64,18 @@ export class TouchGame extends Game {
     this.runs.length = keep;
     this.fingers = this.fingers.filter((f) => f.down || f.seen < f.x.length);
     super.step(t, NONE, head, clock);
+    for (const o of this.active) this.spread(o);
+    for (const e of this.events) if (e.type === 'cut' || e.type === 'bad' || e.type === 'bomb') this.spread(e.o);
+  }
+
+  // Blocks stand further apart on a phone, because they are larger there.
+  spread(o) {
+    const { kx, ky } = this.view;
+    if (o.turnQ) {
+      quatInvRotate(v, o.turnQ, o.pos[0], o.pos[1], o.pos[2]);
+      quatRotate(o.pos, o.turnQ, v[0] * kx, v[1], v[2]);
+    } else o.pos[0] *= kx;
+    o.pos[1] = MID + (o.pos[1] - MID) * ky;
   }
 
   // Walls are for whoever can move out of their way. When the phone doesn't share its sensors, they are scenery.
@@ -86,13 +101,14 @@ export class TouchGame extends Game {
   // Where a block is on the glass at song time t: middle, size, and the way its arrow points.
   onGlass(o, t, out) {
     place(o, t, this.jump.half, this.jump.njs, this.headNow, this.lift);
+    this.spread(o);
     this.view.point(o.pos[0], o.pos[1], o.pos[2], c0);
     if (c0.z < 0.15) return false;
     quatRotate(v, o.rot, 0, -0.235, 0);
     this.view.point(o.pos[0] + v[0], o.pos[1] + v[1], o.pos[2] + v[2], c1);
     out.x = c0.x; out.y = c0.y; out.far = c0.z;
     out.dir = Math.atan2(c1.y - c0.y, c1.x - c0.x);
-    out.size = 0.47 * this.view.scale(c0.z);
+    out.size = SIZE * this.view.scale(c0.z);
     return true;
   }
 
@@ -111,16 +127,20 @@ export class TouchGame extends Game {
     for (const o of this.active) {
       if (o.state !== 1 || tb < o.t - EARLY || ta > o.t + LATE) continue;
       const mid = (ta + tb) / 2;
-      // A block that is late rushes past the eye; a finger that is late still aims at where it was.
-      if (!this.onGlass(o, Math.min(mid, o.t + 0.04), G)) continue;
-      const u = Math.max(0, Math.min(1, ((G.x - ax) * (bx - ax) + (G.y - ay) * (by - ay)) / (len * len)));
-      const dx = ax + (bx - ax) * u - G.x, dy = ay + (by - ay) * u - G.y;
-      const d = Math.hypot(dx, dy);
-      const link = o.kind === 'link';
-      const size = G.size;
-      const reach = o.kind === 'bomb' ? size * 0.36 : Math.max(size * (link ? 0.75 : REACH), THUMB);
-      if (d > reach) continue;
-      hits.push({ o, u, d, t: ta + (tb - ta) * u, size, dir: G.dir, x: G.x, y: G.y, px: ax + (bx - ax) * u, py: ay + (by - ay) * u });
+      // A finger aims at where the block is or at where it is going to land, and either is right.
+      let hit = null;
+      if (!this.onGlass(o, o.t, L)) continue;
+      const seen = Math.min(mid, o.t + 0.04);
+      for (const at of [seen, o.t]) {
+        if (at === seen ? !this.onGlass(o, at, G) : at - seen < 0.02) continue;
+        const { x, y, size, dir } = at === seen ? G : L;
+        const u = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / (len * len)));
+        const d = Math.hypot(ax + (bx - ax) * u - x, ay + (by - ay) * u - y);
+        const reach = o.kind === 'bomb' ? size * 0.36 : Math.max(size * (o.kind === 'link' ? 0.75 : REACH), THUMB);
+        if (d <= reach && (!hit || d < hit.d)) hit = { o, u, d, t: ta + (tb - ta) * u, size, dir, x, y, px: ax + (bx - ax) * u, py: ay + (by - ay) * u };
+        if (o.kind === 'bomb') break;
+      }
+      if (hit) hits.push(hit);
     }
     if (hits.length > 1) hits.sort((a, b) => a.o.t - b.o.t || a.u - b.u);
     for (const h of hits) this.cut(f, i, h, way, speed);
@@ -177,10 +197,22 @@ export class TouchGame extends Game {
     // How far off the middle the whole line is, not only this little piece of it
     const nx = -Math.sin(way), ny = Math.cos(way);
     const j = Math.max(0, i - 1);
-    const dist = Math.abs((h.x - f.x[j]) * nx + (h.y - f.y[j]) * ny) / size;
+    const off2 = (p) => Math.abs((p.x - f.x[j]) * nx + (p.y - f.y[j]) * ny) / size;
+    if (!this.onGlass(o, Math.max(o.t, Math.min(h.t, o.t + 0.04)), L)) L.x = 1e9;
+    const dist = Math.min(off2(h), off2(L));
     // The block comes apart as soon as the finger gets to it, but its middle is still ahead: that much belongs to the run-up.
-    const ahead = Math.max(0, (h.x - h.px) * Math.cos(way) + (h.y - h.py) * Math.sin(way));
-    this.runs.push({ f, o, i, way, size, mult, most, t: h.t, dist, ran: this.before(f, i, h, way), ahead, quick: Math.max(0, speed / size - 6) * 0.04, pre: 0, post: 0, at: h.u });
+    this.onGlass(o, Math.max(o.t, h.t), L);
+    const ahead = Math.max(0, (h.x - h.px) * Math.cos(way) + (h.y - h.py) * Math.sin(way), Math.min(size * 1.2, (L.x - h.px) * Math.cos(way) + (L.y - h.py) * Math.sin(way)));
+    this.runs.push({ f, o, i, way, size, mult, most, t: h.t, dist, ran: this.before(f, i, h, way), ahead, rooms: this.rooms(h, way), quick: Math.max(0, speed / size - 6) * 0.04, pre: 0, post: 0, at: h.u });
+  }
+
+  // How much glass there is before and behind a block, along the swipe. Next to the edge of the screen nobody can
+  // run on for long, so no more is asked for than there is.
+  rooms(h, way) {
+    const { w, h: tall } = this.view;
+    const to = (dx, dy) => Math.max(12, Math.min(
+      Math.abs(dx) < 1e-6 ? 1e9 : ((dx > 0 ? w : 0) - h.x) / dx, Math.abs(dy) < 1e-6 ? 1e9 : ((dy > 0 ? tall : 0) - h.y) / dy) - EDGE);
+    return [to(-Math.cos(way), -Math.sin(way)), to(Math.cos(way), Math.sin(way))];
   }
 
   // Length of the straight run that led to the block.
@@ -208,8 +240,8 @@ export class TouchGame extends Game {
       if (l < -1.5 || f.t[k] - r.t > MEMORY) { over = true; break; }
       sum += Math.max(0, l);
     }
-    r.pre = Math.min(1, (r.ran + Math.min(sum, r.ahead)) / (BEFORE * r.size) + r.quick);
-    r.post = Math.min(1, Math.max(0, sum - r.ahead) / (AFTER * r.size));
+    r.pre = Math.min(1, (r.ran + Math.min(sum, r.ahead)) / Math.min(BEFORE * r.size, r.rooms[0]) + r.quick);
+    r.post = Math.min(1, Math.max(0, sum - r.ahead) / Math.min(AFTER * r.size, r.rooms[1]));
     if (r.post < 1 && !over && t - r.t < MEMORY) return false;
     this.finishRun(r);
     return true;
@@ -248,4 +280,5 @@ export class TouchGame extends Game {
   }
 }
 const NONE = [null, null];
+const L = { x: 0, y: 0, far: 0, dir: 0, size: 0 };
 const G = { x: 0, y: 0, far: 0, dir: 0, size: 0 };

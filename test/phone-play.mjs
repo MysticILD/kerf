@@ -6,7 +6,7 @@ const { page, log, close } = await openPhone(way, { scale: +(process.env.SCALE |
   window.DeviceOrientationEvent.requestPermission = async () => 'granted';` });
 await page.evaluate((look) => { if (look) { kerf.settings.look = look; kerf.setLook(); } return kerf.stage.place.ready; }, process.env.LOOK || '');
 await page.waitForFunction('kerf.list.length >= 3');
-await page.evaluate((o) => Object.assign(kerf.settings, { follow: false, noFail: true, ...o }), JSON.parse(opt));
+await page.evaluate((o) => Object.assign(kerf.settings, { move: 'tilt', noFail: true, ...o }), JSON.parse(opt));
 // The phone, held at 60 degrees, sent as the browser would send it
 await page.evaluate((sway, wide) => {
   window.hold = [0, 0]; // turned left, tilted up, degrees
@@ -21,8 +21,10 @@ await page.evaluate((sway, wide) => {
   void D;
 }, +sway, way === 'wide');
 await page.evaluate((song, diff) => { kerf.pick(kerf.list[song]); kerf.setDiff(kerf.song.diffs.find((d) => d.name === diff)); kerf.play(); }, +song, diff);
-await page.waitForFunction('kerf.phone.screens.asking', { timeout: 20000 });
-await page.evaluate(() => [...document.querySelectorAll('.acts button')].pop().click());
+if (await page.evaluate(() => kerf.settings.move !== 'still')) {
+  await page.waitForFunction('kerf.phone.screens.asking', { timeout: 20000 });
+  await page.evaluate(() => document.querySelector('.acts button').click());
+}
 await page.waitForFunction('kerf.state === "playing" || kerf.message', { timeout: 40000 });
 console.log(await page.evaluate(() => kerf.message));
 // Fingers: for every block, a straight swipe through its middle at its beat, along the arrow.
@@ -59,7 +61,7 @@ if (process.env.FAST) await page.evaluate(() => { const g = kerf.renderer; g.set
 const t0 = Date.now();
 const want = shots ? shots.split(',').map((x) => x.split(':').map(Number)) : [];
 while ((Date.now() - t0) / 1000 < +sec) {
-  if (want.length && (Date.now() - t0) / 1000 > want[0][0]) { const [n, a, b, x, y, z] = want.shift(); if (x !== undefined) await page.evaluate((p) => { at = p; }, [x, y, z]); if (a !== undefined) { await page.evaluate((a, b) => { hold = [a, b]; }, a, b); await new Promise((r) => setTimeout(r, 700)); console.log(await page.evaluate(() => JSON.stringify({ head: kerf.phone.head.map((x) => +x.toFixed(2)), cam: kerf.camera.position.toArray().map((x) => +x.toFixed(2)), out: kerf.phone.out, back: kerf.phone.back }))); } await page.screenshot({ path: `shots/pp-${way}-${n}.png` }); }
+  if (want.length && (Date.now() - t0) / 1000 > want[0][0]) { const [n, a, b, x, y, z] = want.shift(); if (x !== undefined) await page.evaluate((p) => { at = p; }, [x, y, z]); if (a !== undefined) { await page.evaluate((a, b) => { hold = [a, b]; }, a, b); await new Promise((r) => setTimeout(r, 700)); console.log(await page.evaluate(() => JSON.stringify({ head: kerf.phone.head.map((x) => +x.toFixed(2)), cam: kerf.camera.position.toArray().map((x) => +x.toFixed(2)), back: kerf.phone.back }))); } await page.screenshot({ path: `shots/pp-${way}-${n}.png` }); }
   await new Promise((r) => setTimeout(r, 100));
   if (await page.evaluate(() => kerf.state !== 'playing')) break;
 }

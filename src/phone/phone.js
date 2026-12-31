@@ -1,10 +1,12 @@
 // Playing on a phone: the phone is a window into the place, and fingers are the blades.
 import * as THREE from 'three';
-import { Motion, askTurning } from './motion.js';
+import { Motion, SWAY, askTurning } from './motion.js';
+import { layout, FIT, MID, GLASS, WIDE } from './layout.js';
 import { Eye } from './eye.js';
 import { TouchGame, Finger } from './swipes.js';
 import { Trails } from './trails.js';
 import { Screens } from './screens.js';
+import { fill, leave } from './full.js';
 import { canTick, tick } from './tick.js';
 import { settings as S } from '../settings.js';
 import { RAD } from '../core/vec.js';
@@ -12,18 +14,23 @@ import { RAD } from '../core/vec.js';
 export const isPhone = () => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches
   && !/OculusBrowser|Quest|PicoBrowser|Wolvic|VR/i.test(navigator.userAgent);
 
-// The blocks come in through a window this large, around this height. Every lane has to stay in reach.
-const FIELD = { x: 1.16, low: 0.62, high: 2.14, z: -0.9 };
-const NEAR = 0.7; // with the camera on, the phone is this far from the eye on the way to where blocks are cut
-const DODGE = 0.95; // metres to either side that the swing can carry the player, enough for any wall
+const DODGE = 0.95; // metres to either side that a full tilt carries the player, enough for any wall
+const DUCK = 0.5; // and down
 const TAP = 10; // pixels a finger may slip and still have tapped
 
 const V = new THREE.Vector3();
 const W = new THREE.Vector3();
-const Q = new THREE.Quaternion();
 const TURN = new THREE.Quaternion();
 const HEAD = new THREE.Vector3();
 const Y = new THREE.Vector3(0, 1, 0);
+
+const probe = document.createElement('div');
+probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+function insets() {
+  if (!probe.isConnected) document.body.append(probe);
+  const c = getComputedStyle(probe);
+  return { top: parseFloat(c.paddingTop) || 0, right: parseFloat(c.paddingRight) || 0, bottom: parseFloat(c.paddingBottom) || 0, left: parseFloat(c.paddingLeft) || 0 };
+}
 
 export class Phone {
   constructor(app, canvas) {
@@ -33,11 +40,12 @@ export class Phone {
     this.eye = new Eye(this.motion);
     this.trails = new Trails(app.scene);
     this.fingers = new Map();
+    this.eye3 = new THREE.Vector3(); // where the eye is, before a chart turns it
     this.gone = [];
     this.turn = 0;
-    this.in = 0;
+    this.in = 0; // how far the view has gone from the menu's to the game's
+    this.idle = { x: 0, y: 0, set: false };
     this.head = null;
-    this.asked = false;
     this.canTick = canTick();
     this.screens = new Screens(app, this);
     // The slab in the hall is made for a headset. Here its place is taken by what is painted on the page.
@@ -106,6 +114,8 @@ export class Phone {
 
   touch(f, x, y, ms) {
     const { app } = this;
+    const n = f.px.length - 1;
+    if (n >= 0 && Math.hypot(x - f.px[n], y - f.py[n]) > 0.25 * Math.max(4, ms - f.pt[n])) f.fast = performance.now();
     f.px.push(x); f.py.push(y); f.pt.push(ms);
     if (f.px.length > 60) { f.px.splice(0, 20); f.py.splice(0, 20); f.pt.splice(0, 20); }
     if (app.state === 'playing' && !app.watching) {
@@ -123,7 +133,7 @@ export class Phone {
     const n = f.px.length;
     if (n < 2 || !offer.act || !offer.list.length) return;
     this.point(...offer.block.pos, P);
-    const r = this.scale(P.z) * 0.26;
+    const r = this.scale(P.z) * 0.3;
     const i = n - 1;
     const ax = f.px[i - 1], ay = f.py[i - 1], dx = f.px[i] - ax, dy = f.py[i] - ay;
     const l = Math.hypot(dx, dy);
@@ -173,6 +183,8 @@ export class Phone {
     return { nx: nx * m, ny: ny * m, nz: nz * m, dx: dir.x, dy: dir.y, dz: dir.z };
   }
 
+  // Everything that is laid out follows from two things: how many pixels a metre has where the blocks arrive, and
+  // where on the glass the middle of the field and the end of the track are.
   resize() {
     const { app, motion } = this;
     const w = this.w = window.innerWidth;
@@ -183,28 +195,61 @@ export class Phone {
     // Turned over, the phone is held anew. It takes a moment until its sensors and its screen agree on that.
     if (this.tall !== undefined && tall !== this.tall) setTimeout(() => motion.live && motion.centre(), 350);
     this.tall = tall;
-    const cam = app.camera;
-    cam.aspect = w / h;
-    // Between what the phone really covers of the player's sight, about 25 degrees, and what a room needs.
-    cam.fov = tall ? 56 : 46;
-    const half = Math.tan((cam.fov * RAD) / 2);
-    this.focal = h / 2 / half;
-    // Held upright, the thumbs reach the lower part best, so that is where the blocks arrive.
-    this.cx = w / 2;
-    this.cy = tall ? h * 0.57 : h * 0.5;
-    cam.setViewOffset(w, h, 0, h / 2 - this.cy, w, h); // also brings the projection up to date
-    this.mid = (FIELD.low + FIELD.high) / 2;
-    // Far enough back that the whole field fits, with room for the swipes that go past its edge.
-    this.back = Math.max((FIELD.high - FIELD.low) / 2 / (half * 0.74), (tall ? 1.42 : FIELD.x * 1.1) / (half * cam.aspect));
-    // The point that the view swings around with the camera off: as far out as it can be while a full
-    // swing still leaves the outer lanes on the glass.
-    const room = Math.min(0.55, half * cam.aspect * this.back - FIELD.x);
-    this.out = (this.back * room) / (DODGE - room);
-    motion.most.y = Math.asin(DODGE / (this.back + this.out));
-    motion.most.x = Math.asin(0.6 / (this.back + this.out));
-    motion.gain = tall ? 4 : 2.6;
-    app.hud.stand(tall ? 'tall' : 'wide', this.back);
+    Object.assign(this, layout(w, h, insets()));
+    app.notes.size = app.debris.size.value = FIT.size;
+    for (const g of [app.walls.mesh, app.arcs]) this.fit(g);
     document.body.classList.toggle('tall', tall);
+    const { in: seen } = this;
+    this.in = 1;
+    this.frustum(0, 0, 0);
+    this.numbers();
+    this.in = seen;
+    this.idle.set = false;
+  }
+
+  // Walls and arcs are drawn from the chart's own measures; this moves them where the blocks are.
+  fit(g) {
+    g.scale.set(this.kx, this.ky, 1);
+    g.position.y = MID * (1 - this.ky);
+  }
+
+  // The view of an eye that is x, y, z metres away from its usual place, through a glass that stays where it is:
+  // whatever is at the glass keeps its place on the screen, and what lies behind it shifts.
+  frustum(x, y, z) {
+    const cam = this.app.camera;
+    const back = this.back + z;
+    this.eye3.set(x, this.high + y, GLASS + back);
+    this.focal = this.px * back;
+    this.cx = this.w / 2 + x * this.px;
+    this.cy = this.at - (this.eye3.y - MID) * this.px;
+    // In the menu the eye is level with the block that floats in the free part of the screen.
+    if (this.in < 1) {
+      const k = this.in * this.in * (3 - 2 * this.in);
+      this.cx += (this.idle.x - this.cx) * (1 - k);
+      this.cy += (this.idle.y - this.cy) * (1 - k);
+      this.eye3.y += (1.5 - this.eye3.y) * (1 - k);
+    }
+    cam.aspect = this.w / this.h;
+    cam.fov = (2 * Math.atan(this.h / 2 / this.focal)) / RAD;
+    cam.setViewOffset(this.w, this.h, this.w / 2 - this.cx, this.h / 2 - this.cy, this.w, this.h);
+  }
+
+  // Puts the numbers where the field leaves room: above it when the phone stands, beside it when it lies.
+  numbers() {
+    const { w, h, focal, eye3: e } = this;
+    const far = 7.5;
+    const k = far / focal;
+    const n = insets();
+    const at = (x, y, px) => [e.x + (x - this.cx) * k, e.y - (y - this.cy) * k, e.z - far, 0, px * k];
+    if (this.tall) {
+      const y = Math.max(n.top, 8) + 92;
+      this.app.hud.stand({ combo: at(w * 0.27, y, 46), word: at(w * 0.27, y + 21, 20), mult: at(w * 0.73, y, 46), pct: at(w * 0.73, y + 21, 20), bar: at(w / 2, y + 40, w * 0.68) });
+    } else {
+      const side = (w - WIDE * this.kx * this.px) / 2;
+      const l = (Math.max(n.left, 8) + side) / 2, r = w - (Math.max(n.right, 8) + side) / 2;
+      const y = h * 0.36;
+      this.app.hud.stand({ combo: at(l, y, 46), word: at(l, y + 21, 20), mult: at(r, y, 46), pct: at(r, y + 21, 20), bar: at(l, y + 38, Math.min(96, side * 0.7)) });
+    }
   }
 
   // ---- every frame ----
@@ -213,31 +258,32 @@ export class Phone {
   camera(now, dt) {
     const { app, motion } = this;
     const cam = app.camera;
-    motion.frame(now, dt);
+    const ms = performance.now();
+    // A swipe jolts the phone. That is not somebody looking around.
+    let busy = false;
+    for (const f of this.fingers.values()) if (f.fast && ms - f.fast < 130) busy = true;
+    motion.frame(now, dt, busy, S.move === 'still' ? 0 : this.back);
     const on = app.state === 'playing' || (app.state === 'paused' && app.waiting > 0);
-    this.in += ((on ? 1 : 0) - this.in) * (1 - Math.exp(-dt * 8));
+    this.in = Math.min(1, Math.max(0, this.in + (on ? dt : -dt) / 0.6));
+    if (!on) {
+      const box = this.screens.free();
+      const k = this.idle.set ? 1 - Math.exp(-dt * 10) : 1;
+      this.idle.x += (box.x + box.w / 2 - this.idle.x) * k;
+      this.idle.y += (box.y + box.h * 0.4 - this.idle.y) * k;
+      this.idle.set = true;
+    }
     // Charts that turn around the player: the view goes along by itself.
     const next = app.chart?.turns && app.state === 'playing' ? app.game.active.find((o) => o.state === 1 && o.kind !== 'bomb') : null;
     const want = on ? (next ? -(next.turn || 0) * RAD : this.turn) : 0;
     this.turn += (want - this.turn) * (1 - Math.exp(-dt * 7));
-    // The eye sits behind the phone and looks through it. Moving the phone carries the eye along, turning the
-    // phone swings the eye around it. Without the camera the same swing goes around a point out on the track.
-    Q.identity();
-    if (motion.live) Q.slerp(motion.look, this.in);
-    const w = motion.weight * motion.weight * (3 - 2 * motion.weight);
-    const arm = this.back * NEAR * w + (this.back + this.out) * (1 - w);
-    V.set(0, 0, arm).applyQuaternion(Q);
-    // The hall ends somewhere, so the eye slows down on its way out.
-    V.x = 2.3 * Math.tanh((V.x + motion.pos.x * this.in) / 2.3);
-    V.y = Math.max(0.35, this.mid + V.y + motion.pos.y * this.in);
-    V.z += FIELD.z + this.back - arm + motion.pos.z * this.in;
-    // For walls, the player stands where the eye went, not behind the lanes.
-    this.head = motion.live ? HEAD.set(V.x, 1.68 + (V.y - this.mid) * 1.1, 0).applyAxisAngle(Y, this.turn).toArray() : null;
+    const m = V.copy(motion.pos).multiplyScalar(this.in);
+    this.frustum(m.x, Math.max(0.4 - this.high, m.y), m.z);
+    // Walls count for somebody who can get out of their way: as far as the eye goes, a little more than it shows.
+    this.head = S.move !== 'still' && motion.live ? HEAD.set((m.x * DODGE) / SWAY.x, 1.68 + (m.y * DUCK) / SWAY.y, 0).applyAxisAngle(Y, this.turn).toArray() : null;
     TURN.setFromAxisAngle(Y, this.turn);
-    cam.position.copy(V.applyQuaternion(TURN));
-    cam.quaternion.copy(TURN).multiply(Q);
+    cam.position.copy(V.copy(this.eye3).applyQuaternion(TURN));
+    cam.quaternion.copy(TURN);
     cam.updateMatrixWorld(true);
-    const ms = performance.now();
     this.trails.frame([...this.fingers.values(), ...this.gone], ms, this.w, this.h);
     this.gone = this.gone.filter((f) => ms - f.pt[f.pt.length - 1] < 160);
     if (app.state === 'playing') this.pace(dt);
@@ -261,7 +307,7 @@ export class Phone {
     const k = far / this.focal;
     // As large as the room it has, but no larger than a hand
     const size = Math.min(box.w * 0.5, box.h * 0.52, 170);
-    const near = (0.47 * this.focal) / size;
+    const near = (0.47 * FIT.size * this.focal) / size;
     const s = near / far;
     B.pos[0] = cam.position.x + (box.x + box.w / 2 - this.cx) * k * s;
     B.pos[1] = cam.position.y - (box.y + box.h * 0.43 - this.cy) * k * s + Math.sin(t * 1.3) * 0.012;
@@ -270,47 +316,50 @@ export class Phone {
 
   // ---- starting ----
 
-  /** Everything a phone has to be asked for before the first song. Resolves when it is time to play. */
+  /** Everything a phone has to be asked for before a song. Resolves when it is time to play. */
   async ready() {
-    if (!this.asked) await this.screens.ask();
-    else if (S.follow) this.eye.open();
-    this.stayAwake();
-    this.motion.centre();
+    fill();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
+    if (S.move !== 'still' && !this.motion.live) await this.screens.ask();
+    this.carryOn();
   }
 
-  /** Has to be called from a tap, which is what the phone's own questions need. Says whether the phone can be felt turning. */
+  /**
+   * Turns the sensors on that the setting asks for. Has to be called from a tap, which is what the phone's own
+   * questions need. Says whether the phone can be felt moving.
+   */
   allow() {
-    this.asked = true;
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
-    const a = askTurning();
-    const b = S.follow ? this.eye.open() : null;
+    const a = this.motion.live || askTurning();
+    const b = S.move === 'camera' ? this.eye.open() : null;
     this.app.audio.wake().catch(() => {});
     return Promise.all([a, b]).then(async ([turn, move]) => {
-      if (move === false) { S.follow = false; this.app.changed('follow'); }
-      if (turn) {
+      if (turn && !this.motion.live) {
         this.motion.start();
         for (let i = 0; i < 25 && !this.motion.live; i++) await new Promise((r) => setTimeout(r, 20));
       }
+      const got = !this.motion.live ? 'still' : move === false ? 'tilt' : S.move;
+      if (got !== S.move) { S.move = got; this.app.changed('move'); }
       return this.motion.live;
     });
   }
 
+  // The setting was changed, by a tap.
+  setMove() {
+    if (S.move === 'still') this.eye.close();
+    else this.allow();
+  }
+
   // On with it after a pause or a finished song: the way the phone is held now is straight ahead.
   carryOn() {
-    this.motion.centre();
-    if (S.follow && this.asked) this.eye.open();
+    if (this.motion.live) this.motion.centre();
+    if (S.move === 'camera' && this.motion.live) this.eye.open(); else this.eye.close();
     this.stayAwake();
     this.screens.paint();
   }
 
-  // The switch in the settings
-  setFollow() {
-    if (!S.follow || !this.asked) { this.eye.close(); return; }
-    this.eye.open().then((ok) => { if (!ok) { S.follow = false; this.app.changed('follow'); } });
-  }
-
   // Back at the songs: the camera and the screen may rest.
   rest() {
+    leave();
     this.eye.close();
     this.lock?.release().catch(() => {});
     this.lock = null;

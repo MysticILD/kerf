@@ -49,7 +49,7 @@ const r = await page.evaluate(async (sec, late, blind) => {
     for (let k = 0, j = i * w * h; k < w * h; k++, j++) { const v = blind && performance.now() - t0 > 7000 && performance.now() - t0 < 11000 ? 40 : raw[j]; pic.data[k * 4] = pic.data[k * 4 + 1] = pic.data[k * 4 + 2] = v; pic.data[k * 4 + 3] = 255; }
     c.putImageData(pic, 0, 0); track.requestFrame();
   }, 4);
-  app.state = 'playing'; app.play1 = () => {}; app.chart = { turns: false }; app.game = { active: [], fingers: [] };
+  kerf.settings.move = 'camera'; app.state = 'playing'; app.play1 = () => {}; app.chart = { turns: false }; app.game = { active: [], fingers: [] };
   mo.centre();
   const g0 = at(S(performance.now()));
   const est = [], tru = [], cam = [], wgt = [], pos = [], at2 = [], ang = [];
@@ -60,7 +60,7 @@ const r = await page.evaluate(async (sec, late, blind) => {
     if (s.at < 0) continue;
     est.push([s.p.x, s.p.y, s.p.z]);
     tru.push([g[1] - g0[1], g[3] - g0[3], -(g[2] - g0[2])]); // z up to y up
-    cam.push(app.camera.position.toArray()); wgt.push(mo.weight); pos.push(mo.pos.toArray()); at2.push(performance.now()); ang.push([mo.view.x, mo.view.y, mo.view.z].map((x) => x * 2 * 57.3));
+    cam.push(app.camera.position.toArray()); wgt.push(mo.weight); pos.push(mo.pos.toArray()); at2.push(performance.now()); ang.push([0, 0, 0]);
   }
   clearInterval(turn); clearInterval(draw);
   void yaw;
@@ -74,7 +74,7 @@ const k = a / b;
 let e2 = 0; r.est.forEach((e, i) => { for (let j = 0; j < 3; j++) e2 += ((e[j] - me[j]) * k - (r.tru[i][j] - mt[j])) ** 2; });
 const dist = (a) => { const d = []; for (let i = 62; i < a.length; i++) d.push(Math.hypot(...a[i].map((x, j) => x - 2 * a[i - 1][j] + a[i - 2][j]))); d.sort((x, y) => x - y); return [0.5, 0.95, 0.99, 1].map((q) => +d[Math.min(d.length - 1, Math.floor(q * d.length))].toFixed(4)); };
 const gaps = r.at2.slice(1).map((x, i) => x - r.at2[i]).sort((x, y) => x - y);
-console.log('second differences, eye', dist(r.cam), 'move', dist(r.pos), 'turn', dist(r.ang), 'frame gaps', gaps[gaps.length >> 1].toFixed(1), gaps[Math.floor(gaps.length * 0.99)].toFixed(1));
+console.log('second differences, eye', dist(r.cam), 'move', dist(r.pos), 'frame gaps', gaps[gaps.length >> 1].toFixed(1), gaps[Math.floor(gaps.length * 0.99)].toFixed(1));
 let step = 0, jerk = 0; for (let i = 2; i < r.cam.length; i++) { const d = Math.hypot(...r.cam[i].map((x, j) => x - r.cam[i - 1][j])); step = Math.max(step, d); jerk = Math.max(jerk, Math.hypot(...r.cam[i].map((x, j) => x - 2 * r.cam[i - 1][j] + r.cam[i - 2][j]))); }
 console.log(JSON.stringify({ opened: r.opened, frames: r.est.length, pictures: r.shown, scale: +k.toFixed(2), rmsCm: +(100 * Math.sqrt(e2 / r.est.length)).toFixed(1), moved: +(100 * Math.max(...r.tru.map((x) => Math.hypot(...x)))).toFixed(0), weightMin: Math.min(...r.wgt.slice(120)), weightEnd: r.wgt.at(-1), eyeStepCm: +(step * 100).toFixed(1), eyeJerkCm: +(jerk * 100).toFixed(1), took: r.took, asked: r.asked }));
 console.log(log.filter((l) => !/404/.test(l)).slice(0, 5).join('\n').slice(0, 1500));

@@ -87,7 +87,10 @@ const STEPS = 36;
 export class Arcs {
   setLook() {}
   constructor(scene) {
-    this.scene = scene;
+    this.scene = new THREE.Group();
+    this.scale = this.scene.scale;
+    this.position = this.scene.position;
+    scene.add(this.scene);
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: {

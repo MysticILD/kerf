@@ -2,6 +2,7 @@
 import { settings as S, bestOf } from '../settings.js';
 import { cover, coverNow, plain } from '../beatsaver.js';
 import { clock, diffName, modeName } from '../ui/screens.js';
+import { needsHome } from './full.js';
 
 const el = (tag, cls, ...kids) => {
   const e = document.createElement(tag);
@@ -24,7 +25,7 @@ export class Screens {
     this.phone = phone;
     this.slab = el('main', 'slab');
     this.slab.id = 'slab';
-    this.bar = el('div', 'ingame', word('Pause', () => app.pause()), word('Center', () => phone.centre()));
+    this.bar = el('div', 'ingame', word('Pause', () => app.pause()), this.centre = word('Center', () => phone.centre()));
     document.body.append(this.slab, this.bar);
     plain.ok = true;
     this.key = '';
@@ -47,10 +48,11 @@ export class Screens {
     const { app } = this;
     const on = app.state === 'playing' || app.state === 'loading' || (app.state === 'paused' && app.waiting > 0);
     document.body.classList.toggle('out', on);
+    this.centre.hidden = S.move === 'still';
     if (on) return;
     const view = this.asking ? 'ask' : app.state === 'paused' ? 'pause' : app.state === 'results' ? 'results' : app.view === 'keys' ? 'songs' : app.view;
     if (view !== this.view) { this.slab.replaceChildren(); this.view = view; this.key = ''; this.slab.dataset.view = view; }
-    this[view]();
+    if (view === 'ask') this.askDraw(); else this[view]();
   }
 
   // ---- songs ----
@@ -59,7 +61,7 @@ export class Screens {
     const { app, slab } = this;
     if (!slab.firstChild) {
       this.find = el('input', 'find');
-      Object.assign(this.find, { type: 'search', placeholder: 'Search Beat Saver', enterKeyHint: 'search', autocomplete: 'off', spellcheck: false });
+      Object.assign(this.find, { type: 'search', placeholder: 'Search songs', enterKeyHint: 'search', autocomplete: 'off', spellcheck: false });
       this.find.setAttribute('aria-label', 'Search Beat Saver');
       const go = () => { if (this.find.value.trim() !== app.query) app.search(this.find.value); };
       this.find.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); this.find.blur(); } };
@@ -68,7 +70,7 @@ export class Screens {
       this.list = el('div', 'list');
       this.list.onscroll = () => { if (this.list.scrollTop + this.list.clientHeight > this.list.scrollHeight - 160) this.fetchMore(); };
       this.foot = el('div', 'foot');
-      slab.append(el('div', 'top', this.find, word('Settings', () => app.show('settings'))), this.tabs, this.list, this.foot);
+      slab.append(el('div', 'top', this.find, needsHome() ? word('Full screen', () => app.show('home')) : null, word('Settings', () => app.show('settings'))), this.tabs, this.list, this.foot);
     }
     if (document.activeElement !== this.find) this.find.value = app.query;
     this.tabs.replaceChildren(...[['top', 'Top rated'], ['new', 'New'], ['picked', 'Curated'], ['saved', 'Downloaded']].map(([id, label]) => (
@@ -140,10 +142,10 @@ export class Screens {
     ].filter(Boolean));
   }
 
-  // ---- before the first song ----
+  // ---- before a song in which the phone moves ----
 
+  // Phones only ask about their sensors when something was tapped, and forget the answer with the page.
   ask() {
-    if (this.view === 'ask' && this.asking) { return this.askDraw(); }
     return new Promise((ok) => {
       this.asking = ok;
       this.draw();
@@ -151,23 +153,21 @@ export class Screens {
   }
 
   askDraw() {
-    const { phone, slab } = this;
+    const { app, phone, slab } = this;
     if (slab.firstChild) return;
     const done = () => { const ok = this.asking; this.asking = null; ok(); };
-    const say = el('p', 'say2', 'The phone is your window: turn it and the view swings around the track. With the camera on, it also follows you when you move. The camera’s pictures stay on your phone.');
-    const start = (follow) => () => {
-      S.follow = follow;
-      app.changed('follow');
+    const say = el('p', 'say2', S.move === 'camera'
+      ? 'Tilt or move the phone to look around the track and to get past walls. The camera’s pictures stay on your phone.'
+      : 'Tilt the phone to look around the track and to get past walls.');
+    const acts = el('nav', 'acts', word('Play', () => {
       acts.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      phone.allow().then((turns) => {
-        if (turns) { done(); return; }
-        say.textContent = 'Your phone didn’t share its motion sensors, so the view stays still and walls can’t hurt you. To change that, reload the page and allow motion when it asks.';
+      phone.allow().then((moves) => {
+        if (moves) { done(); return; }
+        say.textContent = 'Your phone didn’t share its motion sensors, so the view stays still. To change that, reload the page and allow motion when it asks.';
         acts.replaceChildren(word('Play', done, 'big'));
       });
-    };
-    const { app } = this;
-    const acts = el('nav', 'acts', word('Use the camera', start(true), 'big'), word('Without the camera', start(false), 'big'));
-    slab.append(el('h1', '', 'Hold it up'), say, acts);
+    }, 'big'), word('Keep the view still', () => { S.move = 'still'; app.changed('move'); done(); }, 'big'));
+    slab.append(el('h1', '', 'Hold it straight'), say, acts);
   }
 
   // ---- pause and results ----
@@ -195,13 +195,28 @@ export class Screens {
       el('nav', 'acts', word('Songs', () => app.leave())));
   }
 
+  // ---- how to get rid of Safari's bars ----
+
+  home() {
+    const { app, slab } = this;
+    if (slab.firstChild) return;
+    slab.append(
+      el('div', 'top', el('h1', '', 'Full screen'), word('Songs', () => app.show('songs'))),
+      el('p', 'say2', 'Safari only gives web pages the whole screen when they’re opened from the Home Screen.'),
+      el('ol', 'steps',
+        el('li', '', 'Tap ', el('b', '', 'Share'), ' in Safari. On newer iPhones it’s behind the ··· button.'),
+        el('li', '', 'Pick ', el('b', '', 'Add to Home Screen'), '.'),
+        el('li', '', 'Open Kerf from there.')),
+      el('p', 'say2', 'Songs you downloaded here have to be downloaded again there.'));
+  }
+
   // ---- settings ----
 
   settings() {
     const { app, slab, phone } = this;
     const at = slab.querySelector('.rows')?.scrollTop || 0;
     const step = (k, by, lo, hi, d = 2) => (dir) => { S[k] = +Math.min(hi, Math.max(lo, S[k] + by * dir)).toFixed(d); app.changed(k); };
-    const flip = (k, a = false, b = true) => () => { S[k] = S[k] === a ? b : a; app.changed(k); if (k === 'follow') phone.setFollow(); };
+    const flip = (k, a = false, b = true) => () => { S[k] = S[k] === a ? b : a; app.changed(k); };
     const pct = (v) => `${Math.round(v * 100)}%`;
     const row = (name, value, act, two) => el('div', 'row', el('span', '', name), two
       ? el('span', 'set', word('−', () => act(-1), 'key'), el('b', '', value), word('+', () => act(1), 'key'))
@@ -213,7 +228,7 @@ export class Screens {
         row('Hit sounds', pct(S.hits), step('hits', 0.05, 0, 1), true),
         row('Sound delay', `${S.audioOffset > 0 ? '+' : ''}${S.audioOffset} ms`, step('audioOffset', 5, -200, 400, 0), true),
         el('div', 'row', word('Set the delay by tapping along', () => app.show('sync'), 'red')),
-        row('Camera', S.follow ? 'On' : 'Off', flip('follow')),
+        row('Phone motion', { still: 'Off', tilt: 'Tilt', camera: 'Tilt and camera' }[S.move], () => { S.move = { still: 'tilt', tilt: 'camera', camera: 'still' }[S.move]; app.changed('move'); phone.setMove(); }),
         row('Fingers', S.fingers === 'any' ? 'Any color' : 'Left red, right blue', flip('fingers', 'any', 'sides')),
         ...(phone.canTick ? [row('Vibration', S.buzz > 0 ? 'On' : 'Off', () => { S.buzz = S.buzz > 0 ? 0 : 1; app.changed('buzz'); })] : []),
         row('Place', { hall: 'Quarry', shore: 'Pier' }[S.look], flip('look', 'hall', 'shore')),

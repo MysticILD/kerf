@@ -15,6 +15,7 @@ import { Panel } from './ui/panel.js';
 import * as screens from './ui/screens.js';
 import { Offer } from './ui/offer.js';
 import { settings as S, save, DEFAULTS, record } from './settings.js';
+import { hitOf } from './sounds.js';
 import { Phone, isPhone } from './phone/phone.js';
 import { TOUCH } from './phone/screens.js';
 import { browse, download, Pack, shelf, coverFromPack } from './beatsaver.js';
@@ -358,7 +359,7 @@ export class App {
     this.audio.wake();
     const e = cut || { nx: 0.94, ny: 0.34, nz: 0, side: 0, dx: 0.34, dy: -0.94, dz: 0, speed: 7, hand: offer.block.c };
     this.debris.split('arrow', offer.block, e, this.now % 3600, 0);
-    this.audio.sound('cut', { gain: 0.9 });
+    this.audio.sound('cut', { gain: 0.65 });
     this.buzz(e.hand, 1, 100);
     offer.take();
   }
@@ -471,7 +472,7 @@ export class App {
     this.audio.setVolume(S.music, S.hits);
     this.audio.userOffset = S.audioOffset / 1000;
     this.stage.moving = S.arena === 'moving';
-    if (key === 'hits') this.audio.sound('cut');
+    if (key === 'hits') this.audio.sound('cut', { gain: 0.6 });
     if (key === 'buzz') { this.buzz(0, 1, 100); this.buzz(1, 1, 100); }
     if (key === 'rate') this.setRate();
     this.setLook();
@@ -669,10 +670,14 @@ export class App {
     o.sounded = this.game;
     const link = o.kind === 'link';
     // Blocks that fall together share one sound.
-    if (Math.abs(o.t - this.soundT) < 0.004 && !link) return;
+    const gap = Math.abs(o.t - this.soundT);
+    if (gap < 0.004 && !link) return;
     if (!link) this.soundT = o.t;
-    if (this.phone && !link) this.audio.sound('glass', { at, gain: 0.5, pan: clamp(o.x * 0.35, -0.5, 0.5), rate: 0.92 + Math.random() * 0.16 });
-    this.audio.sound(link ? 'link' : 'cut', { at, gain: link ? 0.4 : 0.9, pan: clamp(o.x * 0.35, -0.5, 0.5), rate: 0.97 + Math.random() * 0.06 });
+    const pan = clamp(o.x * 0.35, -0.5, 0.5);
+    const loose = 0.985 + Math.random() * 0.03;
+    if (link) { this.audio.sound('link', { at, gain: 0.3, pan, rate: loose }); return; }
+    const pair = this.game.active.some((x) => x !== o && x.kind === 'note' && Math.abs(x.t - o.t) < 0.004);
+    this.audio.sound('cut', { at, pan: pair ? 0 : pan, ...hitOf(o, gap, pair, loose) });
   }
 
   react(e, t) {

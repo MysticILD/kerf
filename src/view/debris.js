@@ -12,11 +12,13 @@ const q = new THREE.Quaternion();
 const n = new THREE.Vector3();
 const qi = new THREE.Quaternion();
 
+const SCALE = { value: 1 }; // of the blocks that fall apart
+
 const material = (look, plain) => new THREE.ShaderMaterial({
   defines: plain ? { PLAIN: 1 } : {},
-  uniforms: GLASS_UNIFORMS,
+  uniforms: { ...GLASS_UNIFORMS, scale: SCALE },
   vertexShader: /* glsl */ `
-    uniform float time;
+    uniform float time; uniform float scale;
     attribute vec4 info; attribute vec3 origin; attribute vec3 vel; attribute vec4 axis; attribute vec4 pose;
     varying vec3 vP; varying vec3 vN; varying vec3 vW; varying vec3 vE; varying vec3 vRx; varying vec3 vRy; varying vec4 vI; varying float vMirror;
     vec3 turn(vec3 v, vec3 k, float a) { float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
@@ -26,7 +28,7 @@ const material = (look, plain) => new THREE.ShaderMaterial({
       vI = vec4(info.xy, age, info.w); vP = position; vN = normal; vW = vec3(0.0); vE = vec3(0.0); vRx = vec3(1.0, 0.0, 0.0); vRy = vec3(0.0, 1.0, 0.0); vMirror = modelMatrix[1][1];
       if (age < 0.0 || age > ${LIFE.toFixed(2)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
       float a = axis.w * age;
-      float size = 1.0 - smoothstep(0.08, ${LIFE.toFixed(2)}, age);
+      float size = scale * (1.0 - smoothstep(0.08, ${LIFE.toFixed(2)}, age));
       vRx = turn(rot(pose, vRx), axis.xyz, a); vRy = turn(rot(pose, vRy), axis.xyz, a);
       mat3 R = mat3(vRx, vRy, cross(vRx, vRy));
       vec3 base = origin + vel * age + vec3(0.0, -7.0, 0.0) * age * age;
@@ -61,6 +63,7 @@ const material = (look, plain) => new THREE.ShaderMaterial({
 
 export class Debris {
   constructor(scene, mirror) {
+    this.size = SCALE;
     this.shapes = {};
     for (const [k, g] of Object.entries(buildShapes(1))) this.shapes[k] = { pos: g.attributes.position.array, nor: g.attributes.normal.array, kind: KIND[k] };
     const g = new THREE.BufferGeometry();

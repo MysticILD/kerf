@@ -1,4 +1,4 @@
-// Whichever way a phone is held when the song starts, the hall has to stand upright and lie straight ahead.
+// Whichever way a phone is held when the song starts, turning it left has to carry the eye right, and tilting it up, down.
 import * as THREE from 'three';
 const D = 180 / Math.PI;
 globalThis.window = {}; globalThis.screen = { orientation: { angle: 0 } };
@@ -20,9 +20,9 @@ for (const [name, roll, angle] of [['upright', 0, 0], ['lying left', 90, 90], ['
       let t = 1000;
       const hold = (dy, dx) => { const e = angles(Q(0, yaw, 0).multiply(Q(tilt, 0, 0)).multiply(Q(dx, dy, 0)).multiply(Q(0, 0, roll))); m.turn({ ...e, timeStamp: (t += 16) }); };
       hold(0, 0); m.centre();
-      const go = (dy, dx, on) => { for (let i = 0; i < 120; i++) { hold(dy, dx); if (on) m.place([0, 0, 0], [0, 0, 0], true, t); m.frame(t, 0.016); } const f = new THREE.Vector3(0, 0, -1).applyQuaternion(m.look), u = new THREE.Vector3(0, 1, 0).applyQuaternion(m.look); return [Math.atan2(-f.x, -f.z) * D, Math.asin(f.y) * D, u.y].map((x) => +x.toFixed(1)); };
+      const go = (dy, dx, on) => { for (let i = 0; i < 120; i++) { hold(dy, dx); if (on) m.place([0, 0, 0], [0, 0, 0], true, t); m.frame(t, 0.016, false, 3.8); } return m.pos.toArray().map((x) => +x.toFixed(2)); };
       const still = go(0, 0), left = go(12, 0), up = go(0, 12), cam = go(12, 0, true);
-      const ok = Math.abs(still[0]) < 0.3 && Math.abs(still[1]) < 0.3 && left[0] > 4 && Math.abs(left[1]) < 2.5 && up[1] > 3 && Math.abs(up[0]) < 2.5 && cam[0] > 5 && cam[2] > 0.9;
+      const ok = Math.hypot(...still) < 0.01 && left[0] > 0.2 && Math.abs(left[1]) < 0.06 && up[1] < -0.15 && Math.abs(up[0]) < 0.06 && cam[0] > 0.15;
       if (!ok) { bad++; console.log('BAD', name, { tilt, yaw }, { still, left, up, cam }); }
     }
   }

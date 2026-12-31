@@ -1,7 +1,6 @@
 // Music, hit sounds and the song clock everything else follows.
 import { clamp } from './core/vec.js';
-
-const CHIPS = [0.05, 0.71, 0.33, 0.9, 0.18, 0.56, 0.82, 0.27, 0.64, 0.11, 0.47, 0.97, 0.39]; // when and how high the pieces ring
+import { sounds } from './sounds.js';
 
 export class Audio {
   constructor() {
@@ -128,7 +127,9 @@ export class Audio {
     if (!this.ctx) return;
     const set = this.hits[name];
     const s = this.ctx.createBufferSource();
-    s.buffer = set[(Math.random() * set.length) | 0];
+    // Never the same one twice in a row
+    const n = set.length > 1 ? (set.last = ((set.last ?? 0) + 1 + ((Math.random() * (set.length - 1)) | 0)) % set.length) : 0;
+    s.buffer = set[n];
     s.playbackRate.value = rate;
     const g = this.ctx.createGain();
     g.gain.value = gain;
@@ -142,52 +143,12 @@ export class Audio {
   }
 
   makeSounds() {
-    const rate = this.ctx.sampleRate;
-    const make = (len, fn) => {
-      const b = this.ctx.createBuffer(1, Math.ceil(len * rate), rate);
-      const d = b.getChannelData(0);
-      const state = { lp: 0, bp: 0, bq: 0 };
-      let peak = 0;
-      for (let i = 0; i < d.length; i++) {
-        d[i] = fn(i / rate, state);
-        peak = Math.max(peak, Math.abs(d[i]));
-      }
-      for (let i = 0; i < d.length; i++) d[i] = (d[i] / peak) * 0.9;
-      return b;
-    };
-    const noise = () => Math.random() * 2 - 1;
-    // State-variable band pass, enough to colour noise.
-    const band = (s, x, f, q) => {
-      const k = 2 * Math.sin((Math.PI * Math.min(f, rate / 6)) / rate);
-      s.lp += k * s.bp;
-      const hp = x - s.lp - s.bp / q;
-      s.bp += k * hp;
-      return s.bp;
-    };
-    // A knock on wood with a blade edge on top: sharp first 3 ms, short body, gone in a tenth of a second.
-    this.hits.cut = [1, 1.06, 0.95, 1.02].map((p) => make(0.16, (t, s) => {
-      const click = noise() * Math.exp(-t * 900);
-      const edge = band(s, noise(), (5200 - 26000 * t) * p, 1.6) * Math.exp(-t * 55) * 0.9;
-      const f = 210 * p + 260 * p * Math.exp(-t * 60);
-      const body = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 34) * 1.1;
-      return click * 0.8 + edge + body;
-    }));
-    this.hits.link = [1, 1.1].map((p) => make(0.06, (t, s) => (
-      noise() * Math.exp(-t * 1200) * 0.7 + band(s, noise(), 6200 * p, 2) * Math.exp(-t * 90)
-    )));
-    this.hits.bad = [1, 0.93].map((p) => make(0.22, (t, s) => (
-      Math.sin(2 * Math.PI * 95 * p * t + 2 * Math.sin(2 * Math.PI * 141 * t)) * Math.exp(-t * 18) + band(s, noise(), 700, 1) * Math.exp(-t * 40) * 0.8
-    )));
-    this.hits.bomb = [make(0.5, (t, s) => (
-      Math.sin(2 * Math.PI * (48 + 90 * Math.exp(-t * 14)) * t) * Math.exp(-t * 7) + band(s, noise(), 420, 0.8) * Math.exp(-t * 11)
-    ))];
-    // Small speakers swallow the body of a knock, so on a phone the glass is heard breaking on top of it.
-    this.hits.glass = [0, 1, 2].map((n) => make(0.13, (t, s) => {
-      let x = noise() * Math.exp(-t * 700) * 1.4 + band(s, noise(), 7000, 2.5) * Math.exp(-t * 80) * 0.5;
-      for (let i = 0; i < 6; i++) { const at = CHIPS[(i * 5 + n * 7) % 13] * 0.03; if (t > at) x += Math.sin(2 * Math.PI * (2300 + 610 * CHIPS[(i + n * 3) % 13] * 7) * (t - at)) * Math.exp(-(t - at) * (60 + i * 14)) * 0.34; }
-      return x;
-    }));
-    this.hits.tap = [make(0.03, (t) => Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-t * 220))];
-    this.hits.tick = [make(0.05, (t) => (Math.sin(2 * Math.PI * 1900 * t) + 0.5 * noise()) * Math.exp(-t * 160))];
+    for (const [name, list] of Object.entries(sounds(this.ctx.sampleRate))) {
+      this.hits[name] = list.map((d) => {
+        const b = this.ctx.createBuffer(1, d.length, this.ctx.sampleRate);
+        b.getChannelData(0).set(d);
+        return b;
+      });
+    }
   }
 }

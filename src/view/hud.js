@@ -111,10 +111,6 @@ const PLACES = {
   hall: { combo: on(-3.625, -7.485, 0.15, 13, 1.24, 1.15), word: on(-3.625, -7.485, 0.15, 13, 0.86, 0.34), mult: on(3.45, -7.1, 0.415, -10, 0.98, 1.0), pct: on(3.45, -7.1, 0.415, -10, 0.6, 0.34), bar: on(-3.625, -7.485, 0.15, 13, 0.6, 1.5) },
   shore: { combo: [-3.1, 1.95, -6.4, 0.42, 0.95], word: [-3.1, 1.52, -6.4, 0.42, 0.34], mult: [3.1, 1.95, -6.4, -0.42, 0.95], pct: [3.1, 1.52, -6.4, -0.42, 0.34], bar: [-3.1, 1.32, -6.4, 0.42, 1.3] },
 };
-const PHONE = {
-  tall: { combo: [-1.0, 4.36, -6.4, 0, 0.66], word: [-1.0, 4.09, -6.4, 0, 0.28], mult: [1.0, 4.36, -6.4, 0, 0.66], pct: [1.0, 4.09, -6.4, 0, 0.28], bar: [0, 3.9, -6.4, 0, 2.9] },
-  wide: { combo: [-3.1, 1.95, -6.4, 0.3, 0.8], word: [-3.1, 1.62, -6.4, 0.3, 0.3], mult: [3.1, 1.95, -6.4, -0.3, 0.8], pct: [3.1, 1.62, -6.4, -0.3, 0.3], bar: [-3.1, 1.42, -6.4, 0.3, 1.2] },
-};
 const DARK = new THREE.Color('#000000');
 
 const POPS = 40;
@@ -143,13 +139,12 @@ export class Hud {
     this.group.visible = false;
   }
 
-  // On a phone the numbers come nearer together, so that they fit on the screen: above the lanes when it
-  // stands, beside them when it lies.
-  stand(way) { this.way = way; this.setLook(this.look); }
+  /** On a phone the numbers go where the field leaves room. */
+  stand(places) { this.places = places; this.setLook(this.look); }
 
   setLook(look) {
     this.look = look;
-    this.at = this.way ? PHONE[this.way] : PLACES[look];
+    this.at = this.places || PLACES[look];
     const [x, y, z, a, w] = this.at.bar;
     this.bar.scale.set(w, 0.045, 1);
     this.bar.position.set(x, y, z);

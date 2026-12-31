@@ -9,7 +9,7 @@ async function start(opt = {}) {
     window.sent = []; navigator.vibrate = (ms) => { window.sent.push(ms); return true; };
     window.DeviceOrientationEvent.requestPermission = async () => '${opt.no ? 'denied' : 'granted'}';
     navigator.mediaDevices.getUserMedia = async () => { window.camAsked = (window.camAsked || 0) + 1; ${opt.eye ? "const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#888'; g.fillRect(0, 0, 320, 240); }, 40); return window.stream = c.captureStream(30);" : "throw new DOMException('no', 'NotAllowedError');"} };` });
-  await p.page.evaluate(() => { kerf.settings.noFail = true; kerf.renderer.setPixelRatio(0.3); setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 5, beta: 70, gamma: 0 })), 16); return kerf.stage.place.ready; });
+  await p.page.evaluate(() => { kerf.settings.noFail = true; kerf.settings.move = 'camera'; kerf.renderer.setPixelRatio(0.3); setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 5, beta: 70, gamma: 0 })), 16); return kerf.stage.place.ready; });
   await p.page.waitForFunction('kerf.list.length >= 3');
   await wait(400);
   return p;
@@ -34,7 +34,7 @@ if (part.includes('1')) {
   await page.waitForFunction('kerf.phone.screens.asking', { timeout: 15000 }); await wait(200);
   await page.tap('.acts .word:first-child');
   await page.waitForFunction('kerf.state === "playing"', { timeout: 20000 });
-  ok('camera on', await page.evaluate(() => kerf.phone.eye.on && kerf.settings.follow));
+  ok('camera on', await page.evaluate(() => kerf.phone.eye.on && kerf.settings.move === 'camera'));
   await wait(300);
   ok('touches stay off the page', await T(page, 'touchstart', [[2, 100, 500], [3, 300, 500]]));
   await wait(200);
@@ -55,6 +55,37 @@ if (part.includes('1')) {
   const err = log.filter((l) => !/404/.test(l)); ok('no errors', !err.length, err.slice(0, 3).join('\n').slice(0, 900));
   await close();
 }
+if (part.includes('3')) {
+  // As it comes: nothing asked, nothing that moves, and the way to a full screen for iPhones only
+  const { page, log, close } = await start();
+  await page.evaluate(() => { kerf.settings.move = 'still'; });
+  ok('an iPhone in Safari hears of the Home Screen', await page.evaluate(() => /Full screen/.test(document.querySelector('.top').textContent)));
+  await page.evaluate(() => [...document.querySelectorAll('.top .word')].find((b) => b.textContent === 'Full screen').click()); await wait(300);
+  ok('in three steps', await page.evaluate(() => document.querySelectorAll('.steps li').length === 3));
+  if (process.env.SHOT) await page.screenshot({ path: 'shots/p-home.png' });
+  await page.evaluate(() => { kerf.show('settings'); }); await wait(200);
+  if (process.env.SHOT) await page.screenshot({ path: 'shots/p-settings.png' });
+  await page.evaluate(() => { kerf.show('songs'); kerf.play(); });
+  await page.waitForFunction('kerf.state === "playing"', { timeout: 20000 });
+  ok('starts without a question', await page.evaluate(() => !kerf.phone.screens.asking && !window.camAsked && !kerf.phone.motion.live));
+  await page.waitForFunction('kerf.phone.in === 1', { timeout: 9000 });
+  const box = () => page.evaluate(() => kerf.phone.point(0, 1.38, -0.9, {}));
+  const a = await box();
+  await wait(500);
+  ok('the field stays put', await page.evaluate((a) => { const b = kerf.phone.point(0, 1.38, -0.9, {}); return Math.hypot(a.x - b.x, a.y - b.y) < 0.01; }, a));
+  await page.evaluate(() => { kerf.settings.move = 'tilt'; kerf.phone.motion.pos.set(0.6, 0.3, 0); kerf.phone.motion.frame = () => {}; }); await wait(1500);
+  ok('and also when the eye moves', await page.evaluate((a) => { const b = kerf.phone.point(0, 1.38, -0.9, {}); return kerf.camera.position.x > 0.5 && Math.hypot(a.x - b.x, a.y - b.y) < 0.5; }, a), await page.evaluate(() => kerf.camera.position.x));
+  const err = log.filter((l) => !/404/.test(l)); ok('no errors', !err.length, err.slice(0, 3).join('\n').slice(0, 900));
+  await close();
+}
+if (part.includes('4')) {
+  const { page, close } = await openPhone('tall', { scale: 1, ua: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36', before: "Object.defineProperty(navigator, 'platform', { get: () => 'Linux armv8l' }); window.full = 0; Element.prototype.requestFullscreen = async function () { window.full++; };" });
+  await page.waitForFunction('kerf.list.length >= 3');
+  ok('Android hears nothing of a Home Screen', await page.evaluate(() => !/Full screen/.test(document.querySelector('.top').textContent)));
+  await page.evaluate(() => { kerf.renderer.setPixelRatio(0.3); kerf.play(); });
+  ok('and gets the whole screen when a song starts', await page.evaluate(() => full === 1));
+  await close();
+}
 if (part.includes('2')) {
   const { page, log, close } = await start({ no: true });
   await page.evaluate(() => { kerf.play(); });
@@ -63,7 +94,7 @@ if (part.includes('2')) {
   ok('sensors refused: says so', await page.evaluate(() => /motion sensors/.test(document.querySelector('.slab').textContent) && document.querySelectorAll('.acts .word').length === 1));
   if (process.env.SHOT) await page.screenshot({ path: 'shots/p-no.png' });
   await page.tap('.acts .word'); await page.waitForFunction('kerf.state === "playing"', { timeout: 20000 }); await wait(500);
-  ok('and plays with a still view, camera refused', await page.evaluate(() => kerf.phone.head === null && !kerf.phone.motion.live && kerf.settings.follow === false));
+  ok('and plays with a still view, camera refused', await page.evaluate(() => kerf.phone.head === null && !kerf.phone.motion.live && kerf.settings.move === 'still'));
   const err = log.filter((l) => !/404/.test(l)); ok('no errors', !err.length, err.slice(0, 3).join('\n').slice(0, 900));
   await close();
 }

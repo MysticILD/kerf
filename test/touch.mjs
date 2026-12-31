@@ -3,6 +3,7 @@
 import { loadMap } from './replay-run.js';
 import { halfJump } from '../src/core/chart.js';
 import { TouchGame, Finger } from '../src/phone/swipes.js';
+import { layout, FIT, MID, GLASS } from '../src/phone/layout.js';
 
 const R = `${process.env.KERF_MAPS || '../ref/SimSaber'}/`;
 let seed = 7;
@@ -10,16 +11,16 @@ const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 42
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());
 
 export function glass(w, h) {
-  const tall = h > w, fov = tall ? 56 : 46, half = Math.tan((fov * Math.PI) / 360);
-  const focal = h / 2 / half, back = Math.max(0.76 / (half * 0.74), (tall ? 1.42 : 1.276) / ((half * w) / h));
-  const cx = w / 2, cy = tall ? h * 0.57 : h / 2;
+  const l = layout(w, h);
+  const focal = l.px * l.back, cy = l.at - (l.high - MID) * l.px;
   return {
-    head: null,
-    point(x, y, z, o) { const far = -0.9 + back - z; const k = focal / Math.max(0.01, far); o.x = cx + x * k; o.y = cy - (y - 1.38) * k; o.z = far; return o; },
+    head: null, w, h, kx: l.kx, ky: l.ky,
+    point(x, y, z, o) { const far = GLASS + l.back - z; const k = focal / Math.max(0.01, far); o.x = w / 2 + x * k; o.y = cy - (y - l.high) * k; o.z = far; return o; },
     scale: (far) => focal / Math.max(0.05, far),
     plane: () => ({ nx: 1, ny: 0, nz: 0, dx: 0, dy: -1, dz: 0 }),
   };
 }
+const onGlass = (view, x, y) => view.point(x * view.kx, MID + (y - MID) * view.ky, GLASS, {});
 
 export function run(map, diff, { w = 390, h = 844, time = 0, aim = 0, angle = 0, lift = true, sides = false, touchHz = 60, fps = 60, stroke = 0.11 } = {}) {
   const { info, d, chart } = loadMap(R + map, 'Standard', diff);
@@ -28,7 +29,7 @@ export function run(map, diff, { w = 390, h = 844, time = 0, aim = 0, angle = 0,
   const o = {};
   // Every thumb's strokes: [start, end, from, to]
   const thumbs = [[], []];
-  const unit = view.point(0, 1.38, -0.9, {}) && 0.47 * view.scale(view.point(0, 1.38, -0.9, {}).z);
+  const unit = 0.47 * FIT.size * view.scale(onGlass(view, 0, MID).z);
   for (const n of chart.objects) {
     if (n.kind !== 'note' && n.kind !== 'link') continue;
     if (n.kind === 'link') continue;
@@ -38,15 +39,16 @@ export function run(map, diff, { w = 390, h = 844, time = 0, aim = 0, angle = 0,
     if (last && n.t - last.t < 0.045) { last.also.push(n); continue; }
     S.push({ t: n.t, n, also: [] });
   }
+  const keep = (p) => { p.x = Math.min(w - 6, Math.max(6, p.x)); p.y = Math.min(h - 6, Math.max(6, p.y)); return p; };
   const paths = thumbs.map((S, c) => {
     const pts = [];
     let id = 0;
     for (let i = 0; i < S.length; i++) {
       const { n, also } = S[i];
       const end = also[also.length - 1] || n;
-      const p = view.point(n.x, 0.85 + n.topY + 0, -0.9, {});
+      const p = onGlass(view, n.x, 0.85 + n.topY);
       const q = { ...p };
-      if (also.length) { const e = view.point(end.x, 0.85 + end.topY, -0.9, {}); p.ex = e.x; p.ey = e.y; }
+      if (also.length) { const e = onGlass(view, end.x, 0.85 + end.topY); p.ex = e.x; p.ey = e.y; }
       let a = n.dot && S[i - 1]?.a !== undefined ? S[i - 1].a + Math.PI : (90 - n.angle) * (Math.PI / 180);
       if (also.length) a = Math.atan2(p.ey - q.y, p.ex - q.x);
       if (also.length && !n.dot && Math.cos(a - (90 - n.angle) * (Math.PI / 180)) < 0) { a += Math.PI; [q.x, q.y, p.ex, p.ey] = [p.ex, p.ey, q.x, q.y]; }
@@ -61,7 +63,7 @@ export function run(map, diff, { w = 390, h = 844, time = 0, aim = 0, angle = 0,
       const ox = mx - Math.sin(a) * off, oy = my + Math.cos(a) * off;
       const free = !i || n.t - S[i - 1].t > 0.3;
       if (free && lift) id++;
-      pts.push({ t: tt - half, x: ox - Math.cos(a) * LL, y: oy - Math.sin(a) * LL, id }, { t: tt + half, x: ox + Math.cos(a) * LL, y: oy + Math.sin(a) * LL, id });
+      pts.push(keep({ t: tt - half, x: ox - Math.cos(a) * LL, y: oy - Math.sin(a) * LL, id }), keep({ t: tt + half, x: ox + Math.cos(a) * LL, y: oy + Math.sin(a) * LL, id }));
     }
     return { pts, i: 0, f: null, c, id: -1 };
   });

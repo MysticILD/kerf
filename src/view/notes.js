@@ -203,6 +203,7 @@ const spinAxis = new THREE.Vector3(0.3, 1, 0.1).normalize();
 
 export class Notes {
   constructor(scene, mirror) {
+    this.size = 1;
     const shapes = buildShapes(2);
     this.sets = {};
     const add = (k, g, hand) => {
@@ -263,7 +264,7 @@ export class Notes {
       q4.set(o.rot[0], o.rot[1], o.rot[2], o.rot[3]);
       if (o.kind === 'bomb') q4.multiply(spin.setFromAxisAngle(spinAxis, t * 1.3 + o.id));
       else if (o.kind !== 'link' && n < MAX) this.spot.setXYZW(n++, o.pos[0], o.pos[1], o.pos[2], o.c);
-      m4.compose(p3, q4, s3);
+      m4.compose(p3, q4, s3.setScalar(this.size));
       mesh.setMatrixAt(mesh.count, m4);
       if (hand) hand.array[mesh.count] = o.c;
       mesh.count++;

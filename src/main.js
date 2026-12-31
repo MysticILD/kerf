@@ -6,7 +6,12 @@ const $ = (id) => document.getElementById(id);
 async function start() {
   // Text on the board is drawn once, so its letters have to be there first.
   await Promise.all([`800 100px ${TITLE}`, '800 100px "Sofia Sans Extra Condensed"', '500 40px "Sofia Sans"', '700 40px "Sofia Sans"'].map((f) => document.fonts.load(f, 'Aa0')));
-  const app = new App($('view'));
+  let app;
+  try { app = new App($('view')); } catch (e) {
+    console.error(e);
+    $('bar').replaceChildren('Kerf needs 3D graphics, and this browser has them turned off or doesn’t have them.');
+    return;
+  }
   window.kerf = app;
 
   if (app.phone) { $('bar').remove(); return; }
