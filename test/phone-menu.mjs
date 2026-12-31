@@ -53,7 +53,7 @@ if (part.includes('1')) {
   ok('two fingers', await page.evaluate(() => kerf.phone.fingers.size === 2 && kerf.game.fingers.length === 2));
   await T(page, 'touchend', [[2, 100, 500], [3, 300, 500]]);
   await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true, isLandscape: true }); await wait(500);
-  ok('turned over, still playing', await page.evaluate(() => kerf.state === 'playing' && !kerf.phone.tall && kerf.camera.aspect > 2));
+  ok('turned over, still playing, and the picture stays as it was', await page.evaluate(() => kerf.state === 'playing' && kerf.phone.tall && kerf.phone.turnBy === 270), await page.evaluate(() => [kerf.state, kerf.phone.tall, kerf.phone.turnBy].join()));
   await page.tap('.ingame .word:first-child'); await page.waitForFunction('kerf.state === "paused" && !document.body.classList.contains("out")', { timeout: 6000 }).catch(() => {});
   ok('Pause', await page.evaluate(() => kerf.state === 'paused' && !document.body.classList.contains('out')));
   await page.waitForFunction('kerf.offer.act', { timeout: 6000 });

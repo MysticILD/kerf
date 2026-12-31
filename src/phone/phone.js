@@ -5,7 +5,8 @@ import { layout, FIT, MID, GLASS, WIDE } from './layout.js';
 import { TouchGame, Finger } from './swipes.js';
 import { Trails } from './trails.js';
 import { Screens } from './screens.js';
-import { fill, leave } from './full.js';
+import { apple, fill, leave } from './full.js';
+import { pageAngle, toPicture, edges, lay, lock, scrolls } from './turn.js';
 import { canTick, tick } from './tick.js';
 import { settings as S } from '../settings.js';
 import { RAD } from '../core/vec.js';
@@ -35,7 +36,15 @@ export class Phone {
   constructor(app, canvas) {
     this.app = app;
     this.canvas = canvas;
+    // Everything there is to see lies on one sheet, so that it can be turned.
+    this.sheet = document.createElement('div');
+    this.sheet.id = 'sheet';
+    canvas.before(this.sheet);
+    this.sheet.append(canvas);
+    this.angle = pageAngle(); // how the picture lies on the phone
+    this.turned = 0; // times the phone turned the page in the middle of a song
     this.motion = new Lean();
+    this.motion.angle = this.angle;
     this.lean = null; // the same while it counts
     this.aside = new Step();
     this.dip = new Step();
@@ -46,6 +55,7 @@ export class Phone {
     this.turn = 0;
     this.in = 0; // how far the view has gone from the menu's to the game's
     this.idle = { x: 0, y: 0, set: false };
+    this.apple = apple();
     this.canTick = canTick();
     this.screens = new Screens(app, this);
     // The slab in the hall is made for a headset. Here its place is taken by what is painted on the page.
@@ -57,6 +67,7 @@ export class Phone {
       set screen(_) { /* the page has its own screens */ },
     };
     document.body.classList.add('phone');
+    scrolls(this.sheet, () => this.turnBy, (t) => this.place(t));
     this.bind();
     this.slow = 0;
     this.sharp = Math.min(2, window.devicePixelRatio);
@@ -77,12 +88,13 @@ export class Phone {
       const f = new Finger(t.identifier);
       f.px = []; f.py = []; f.pt = [];
       this.fingers.set(t.identifier, f);
-      this.paintFinger(f, t.clientX);
-      this.touch(f, t.clientX - this.left, t.clientY - this.top, ms);
+      const [x, y] = this.place(t);
+      this.paintFinger(f, x);
+      this.touch(f, x, y, ms);
     }), o);
     el.addEventListener('touchmove', (e) => each(e, (t, ms) => {
       const f = this.fingers.get(t.identifier);
-      if (f) this.touch(f, t.clientX - this.left, t.clientY - this.top, ms);
+      if (f) this.touch(f, ...this.place(t), ms);
     }), o);
     const up = (e) => each(e, (t, ms) => {
       const f = this.fingers.get(t.identifier);
@@ -102,6 +114,8 @@ export class Phone {
     for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, (e) => e.preventDefault());
     document.addEventListener('visibilitychange', () => { if (!document.hidden && this.app.state === 'playing') this.stayAwake(); });
   }
+
+  place(t) { const p = this.page; return toPicture(this.turnBy, p.w, p.h, t.clientX - p.x, t.clientY - p.y); }
 
   // Which color a finger cuts. With a color for each side, the finger further left is the red one.
   paintFinger(f, x) {
@@ -186,26 +200,29 @@ export class Phone {
   // Everything that is laid out follows from two things: how many pixels a metre has where the blocks arrive, and
   // where on the glass the middle of the field and the end of the track are.
   resize() {
-    const { app, motion } = this;
-    // As large as the picture is on the page. What the window says can be another size, an old one after turning
-    // the phone, or the one it had before it was laid down.
-    const r = this.canvas.getBoundingClientRect();
-    const w = this.w = Math.round(r.width) || window.innerWidth;
-    const h = this.h = Math.round(r.height) || window.innerHeight;
-    this.left = r.left;
-    this.top = r.top;
-    const edge = this.edge = insets();
+    const { app } = this;
+    // As large as the page is. What the window says can be another size, an old one after turning the phone, or the
+    // one it had before it was laid down.
+    const r = document.body.getBoundingClientRect();
+    const p = this.page = { x: r.left, y: r.top, w: Math.round(r.width) || window.innerWidth, h: Math.round(r.height) || window.innerHeight, angle: this.pageAt(r) };
+    const turn = this.turnBy = (this.angle - p.angle + 360) % 360;
+    lay(this.sheet, turn, p.w, p.h);
+    document.body.classList.toggle('turned', turn !== 0);
+    const over = turn % 180 !== 0;
+    const w = over ? p.h : p.w, h = over ? p.w : p.h;
     // Where Safari's bar lies over the page without telling it
+    const n = this.cut = insets();
     const v = window.visualViewport;
-    const typing = document.activeElement?.tagName === 'INPUT';
-    this.covered = v && !typing && Math.abs(v.scale - 1) < 0.02 ? Math.max(0, Math.round(r.bottom - v.offsetTop - v.height)) : 0;
-    edge.bottom = Math.max(edge.bottom, this.covered);
-    document.body.style.setProperty('--covered', `${this.covered}px`);
-    app.renderer.setPixelRatio(this.sharp);
-    app.renderer.setSize(w, h, false);
+    this.covered = v && !this.typing && Math.abs(v.scale - 1) < 0.02 ? Math.max(0, Math.round(r.bottom - v.offsetTop - v.height)) : 0;
+    const edge = this.edge = edges(turn, { ...n, bottom: Math.max(n.bottom, this.covered) });
+    for (const [k, x] of [['--t', edge.top], ['--r', edge.right], ['--b', edge.bottom], ['--l', edge.left]]) document.body.style.setProperty(k, `${x}px`);
+    // A new size wipes the canvas, so an old one is left alone.
+    if (w !== this.w || h !== this.h) {
+      app.renderer.setPixelRatio(this.sharp);
+      app.renderer.setSize(w, h, false);
+    }
+    this.w = w; this.h = h;
     const tall = h > w;
-    // Turned over, the phone is held anew. It takes a moment until its sensors and its screen agree on that.
-    if (this.tall !== undefined && tall !== this.tall) setTimeout(() => motion.live && motion.centre(), 350);
     this.tall = tall;
     Object.assign(this, layout(w, h, edge));
     app.notes.size = app.debris.size.value = FIT.size;
@@ -219,19 +236,54 @@ export class Phone {
     this.idle.set = false;
   }
 
+  // The page's angle, once its shape agrees. While an iPhone turns, one of the two is still the old one.
+  pageAt(r) {
+    const a = pageAngle();
+    const now = performance.now();
+    if (!this.page || a === this.page.angle || this.typing || (r.width > r.height) === (a % 180 !== 0)) { this.odd = 0; return a; }
+    this.odd ||= now;
+    return now - this.odd > 700 ? a : this.page.angle;
+  }
+
+  // How the picture should lie. During a song nothing changes that.
+  aim() {
+    const { app, motion } = this;
+    const { asking, learn } = this.screens;
+    if (app.state === 'playing' || app.waiting > 0 || (app.state === 'loading' && !asking)) return this.angle;
+    if (learn && !S.side) return this.angle; // leaning is being tried out
+    if (this.typing) return this.page.angle; // the phone's keyboard comes up its own way
+    if (!S.side) return this.page.angle;
+    // With sensors it's known which way round the phone lies, without them it's a setting.
+    const lies = S.move === 'lean' ? motion.lying : 0;
+    const now = performance.now();
+    this.lies = lies && lies !== S.top ? this.lies || now : 0;
+    if (this.lies && now - this.lies > 350) { this.lies = 0; S.top = lies; app.changed('top'); }
+    return S.top;
+  }
+
   // An iPhone changes the size of a page late, in steps, and sometimes without a word. So it's looked at all the time.
   watch() {
-    const r = this.canvas.getBoundingClientRect();
-    let same = Math.abs(r.width - this.w) < 1 && Math.abs(r.height - this.h) < 1 && Math.abs(r.left - this.left) < 1 && Math.abs(r.top - this.top) < 1;
+    const r = document.body.getBoundingClientRect();
+    const p = this.page;
+    const angle = this.pageAt(r);
+    if (angle !== this.seenAngle && this.app.state === 'playing') this.turned++;
+    this.seenAngle = angle;
+    p.angle = angle;
+    const want = this.aim();
+    let same = want === this.angle && (want - angle + 360) % 360 === this.turnBy && Math.abs(r.width - p.w) < 1 && Math.abs(r.height - p.h) < 1 && Math.abs(r.left - p.x) < 1 && Math.abs(r.top - p.y) < 1;
     this.beat = (this.beat || 0) + 1;
     if (same && this.beat % 20 === 0) {
-      const n = insets();
-      same = n.left === this.edge.left && n.right === this.edge.right && n.top === this.edge.top && (this.covered || n.bottom === this.edge.bottom);
+      const n = insets(), o = this.cut;
+      same = n.left === o.left && n.right === o.right && n.top === o.top && n.bottom === o.bottom;
       const v = window.visualViewport;
-      if (v && document.activeElement?.tagName !== 'INPUT' && Math.abs(v.scale - 1) < 0.02 && Math.abs(Math.max(0, r.bottom - v.offsetTop - v.height) - this.covered) > 1) same = false;
+      if (v && !this.typing && Math.abs(v.scale - 1) < 0.02 && Math.abs(Math.max(0, r.bottom - v.offsetTop - v.height) - this.covered) > 1) same = false;
     }
-    if (!same) this.resize();
+    if (same) return;
+    if (want !== this.angle) { this.angle = this.motion.angle = want; this.fingers.clear(); if (this.motion.live) setTimeout(() => this.motion.centre(), 60); }
+    this.resize();
   }
+
+  get typing() { return document.activeElement?.tagName === 'INPUT' && document.activeElement.type === 'search'; }
 
   // Walls and arcs are drawn from the chart's own measures; this moves them where the blocks are.
   fit(g) {
@@ -306,7 +358,8 @@ export class Phone {
     let x = 0, y = 0;
     if (this.lean) {
       const { side, duck } = motion;
-      motion.frame(dt, FAR[S.lean] || FAR.normal, busy);
+      const d = on && app.game?.dodge;
+      motion.frame(dt, FAR[S.lean] || FAR.normal, busy, !!d && !!d.way && d.left < 1.2);
       if (motion.side !== side || (motion.duck && !duck)) this.buzz(8);
       // Short of a step there is only a hint of one, and none at all where a swipe can take it.
       const o = Math.min(1, Math.abs(motion.over));
@@ -359,7 +412,8 @@ export class Phone {
 
   /** Everything a phone has to be asked for before a song. Resolves when it is time to play. */
   async ready() {
-    fill();
+    fill(() => lock(this.angle));
+    this.turned = 0;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
     if (S.move === 'lean' && (!this.motion.live || !S.leant)) await this.screens.ask();
     this.carryOn();

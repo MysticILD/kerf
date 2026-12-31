@@ -36,7 +36,7 @@ class Rail {
     const wide = WIDE * p.kx * p.px;
     const under = p.at + (MID - 0.33) * p.ky * p.px * 0.74 + 12;
     const y = Math.min(under, p.h - p.edge.bottom - 10);
-    this.box.style.cssText = `width:${wide}px;left:${p.left + (p.w - wide) / 2}px;top:${p.top + y}px`;
+    this.box.style.cssText = `width:${wide}px;left:${(p.w - wide) / 2}px;top:${y}px`;
   }
 
   // x: metres from the middle. d: what is coming, or null
@@ -63,16 +63,15 @@ export class Screens {
     this.slab.id = 'slab';
     this.bar = el('div', 'ingame', word('Pause', () => app.pause()));
     this.guide = new Rail();
-    document.body.append(this.slab, this.bar, this.guide.box);
+    phone.sheet.append(this.slab, this.bar, this.guide.box);
     plain.ok = true;
     this.key = '';
   }
 
   // The part of the screen that the slab leaves free, in pixels.
   free() {
-    const r = this.slab.getBoundingClientRect();
-    const { w, h, edge, left, top } = this.phone;
-    const x = r.right - left, y = r.bottom - top;
+    const { w, h, edge } = this.phone;
+    const x = this.slab.offsetWidth, y = this.slab.offsetHeight;
     return this.phone.tall ? { x: 0, y, w, h: h - y - edge.bottom / 2 } : { x, y: 0, w: w - x - edge.right, h: h - edge.bottom / 2 };
   }
 
@@ -227,7 +226,9 @@ export class Screens {
         if (i === steps.length) start.textContent = 'Play';
       };
     };
-    slab.append(el('h1', '', 'Lean to dodge'), say, acts);
+    // Leaned far enough, an iPhone turns the page. The game holds its picture still through that, but it can be seen.
+    const lie = phone.apple && !S.side ? el('p', 'dim tip', 'Does your iPhone turn the screen when you lean? Turn on its portrait lock and ', word('play sideways', () => { S.side = 1; app.changed('side'); lie.replaceChildren('Hold it sideways now, with the portrait lock on.'); }, 'inline'), '.') : null;
+    slab.append(el('h1', '', 'Lean to dodge'), say, acts, ...(lie ? [lie] : []));
     if (phone.motion.live) practice(); else acts.append(go, still);
   }
 
@@ -249,8 +250,14 @@ export class Screens {
   pause() {
     const { app, slab } = this;
     if (slab.firstChild) return;
-    slab.append(el('h1', '', app.song.title), el('p', 'dim', `${diffName(app.diff)}, ${clock(Math.max(0, app.t))} of ${clock(app.song.length)}`),
+    slab.append(el('h1', '', app.song.title), el('p', 'dim', `${diffName(app.diff)}, ${clock(Math.max(0, app.t))} of ${clock(app.song.length)}`), this.turnTip(),
       el('nav', 'acts', word('Start over', () => app.again()), word('Songs', () => app.leave())));
+  }
+
+  // Said once it has happened, and not before
+  turnTip() {
+    if (!this.phone.turned || S.side) return '';
+    return el('p', 'dim tip', 'Your phone turned the screen during the song. To stop that, turn on its portrait lock and ', word('play sideways', () => { S.side = 1; this.app.changed('side'); this.phone.turned = 0; this.slab.querySelector('.tip')?.remove(); }, 'inline'), '.');
   }
 
   results() {
@@ -266,6 +273,7 @@ export class Screens {
         n('Cut', `${r.cut} of ${r.total}`), n('Longest combo', r.maxCombo), n('Missed', r.miss), n('Wrong way', r.bad),
         ...(r.swingN ? [n('Run-up', `${(r.pre * 70).toFixed(0)} of 70`), n('Follow-through', `${(r.post * 30).toFixed(0)} of 30`), n('Center', `${r.acc.toFixed(0)} of 15`)] : [])),
       ...(Math.abs(early) >= 12 ? [el('p', 'dim', `On average you cut ${Math.abs(early)} ms ${early < 0 ? 'before' : 'after'} the beat`)] : []),
+      this.turnTip(),
       el('nav', 'acts', word('Songs', () => app.leave())));
   }
 
@@ -306,6 +314,9 @@ export class Screens {
         el('div', 'row', word('Set the delay by tapping along', () => app.show('sync'), 'red')),
         row('Lean to dodge walls', S.move === 'lean' ? 'On' : 'Off', () => { S.move = S.move === 'lean' ? 'still' : 'lean'; app.changed('move'); phone.setMove(); }),
         ...(S.move === 'lean' ? [row('How far to lean', { small: 'A little', normal: 'Normal', big: 'A lot' }[S.lean], () => { S.lean = { small: 'normal', normal: 'big', big: 'small' }[S.lean]; app.changed('lean'); })] : []),
+        row('Play sideways', S.side ? 'Always' : 'When the phone is', () => { S.side = S.side ? 0 : 1; app.changed('side'); }),
+        ...(S.side && !(S.move === 'lean' && phone.motion.live) ? [row('Top of the phone', S.top === 90 ? 'Left' : 'Right', () => { S.top = 360 - S.top; app.changed('top'); })] : []),
+        ...(S.side && phone.apple ? [el('p', 'dim tip', 'Turn on your iPhone’s portrait lock, so that it never turns the screen itself.')] : []),
         row('Fingers', S.fingers === 'any' ? 'Any color' : 'Left red, right blue', flip('fingers', 'any', 'sides')),
         ...(phone.canTick ? [row('Vibration', S.buzz > 0 ? 'On' : 'Off', () => { S.buzz = S.buzz > 0 ? 0 : 1; app.changed('buzz'); })] : []),
         row('Place', { hall: 'Quarry', shore: 'Pier' }[S.look], flip('look', 'hall', 'shore')),

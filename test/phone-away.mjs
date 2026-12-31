@@ -37,7 +37,9 @@ async function start(way = 'tall', more = '') {
   return p;
 }
 const fits = (page) => page.evaluate(() => {
-  const r = document.getElementById('view').getBoundingClientRect(), f = kerf.phone, c = kerf.renderer.domElement;
+  const f = kerf.phone, c = kerf.renderer.domElement;
+  // A picture that is turned lies the other way on the page.
+  let r = document.getElementById('view').getBoundingClientRect(); if (f.turnBy % 180) r = { width: r.height, height: r.width };
   return { ok: Math.abs(f.w - r.width) < 1 && Math.abs(f.h - r.height) < 1 && f.tall === r.height > r.width && document.body.classList.contains('tall') === f.tall && Math.abs(c.width / c.height - r.width / r.height) < 0.03, w: f.w, h: f.h, r: [r.width, r.height], buf: [c.width, c.height] };
 });
 const TURN = { tall: { width: 390, height: 844 }, wide: { width: 844, height: 390 } };

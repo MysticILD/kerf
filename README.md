@@ -38,6 +38,7 @@ The page shows the phone version by itself. Hold the phone upright or on its sid
 - **Slicing:** any number of fingers. A swipe has to run along the arrow, within 60 degrees, and cross the block within 0.16 seconds before or 0.13 after its beat. A finger that rests or creeps cuts nothing, and going back the way you came doesn't count against you unless it's right on the block and the beat.
 - **Points:** the run-up to the block is worth 70, running on past it 30, the center 15. Best scores are kept apart from the headset's.
 - **Leaning** is a setting and starts off. With it on, walls count: lean the phone like a steering wheel to step to the other side, tip it to duck. It goes by gravity, so any way of holding it works, and the middle follows your grip. Below 12 degrees (8 or 17 in Settings) nothing moves, above it you're over there, in the free gap nearest to that side. A line under the blocks shows where you stand and, in red, what's coming. The blocks land in the same places on the glass, leaning or not. Walls shorter than 0.15 seconds are decoration, and so is one with no way past it.
+- **Which way up:** iPhones turn a page when they're leaned far enough, no web page can stop them (iOS has no screen lock for pages and ignores the orientation in the manifest), and their own lock only holds them upright. So the game turns its own picture. A song keeps the way it started, whatever the phone does to the page meanwhile. *Play sideways* in Settings lays the picture on its side for good, menus too: turn on the portrait lock and hold the phone sideways, either way round. Only typing brings it upright, for the keyboard. Android phones are simply locked during a song.
 - **Full screen:** Android phones do it by themselves when a song starts. On an iPhone or iPad, Safari only does it for pages opened from the Home Screen: Share, then Add to Home Screen.
 - **Hit sound:** Slice, Snap or Spark, or a file of your own, which stays on your device. In the headset's browser, pick the file on the page before you enter VR.
 - **How a hit sounds** follows the swing: its speed, the way it came before the block and goes on after it, and how close to the middle it went. A flick is dull and short, a full swing is bright, deep and rings out. When sound has a long way to go, as with wireless earphones, the hit is sent off early, sounding like the swing so far, and put right at the cut.
@@ -80,6 +81,7 @@ Chart versions 2, 3 and 4 load: Standard, One Saber, No Arrows, 90, 360, Lawless
     node test/phone-menu.mjs      # the phone version by touch, and with everything refused
     node test/phone-list.mjs      # the song list, filling up and scrolling
     node test/phone-play.mjs      # a chart with a bot's fingers while the phone sways
+    node test/phone-turn.mjs      # an iPhone that turns the page, and a picture that stays
     node test/hold.mjs            # leaning, with thumbs that shove the phone
     node test/phone-shot.mjs tall 1 Hard name:47.6   # what the player sees at a given second
 

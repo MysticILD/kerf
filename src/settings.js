@@ -4,7 +4,7 @@ export const DEFAULTS = {
   angle: 5, toeIn: 7, reach: 6, buzz: 1,
   height: 0, rate: 90, sharp: 1, arena: 'moving', look: 'hall',
   noFail: false, mirror: false,
-  move: 'still', lean: 'normal', leant: 0, dodged: 0, fingers: 'any', // on a phone
+  move: 'still', lean: 'normal', leant: 0, dodged: 0, side: 0, top: 90, fingers: 'any', // on a phone
 };
 export const settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* fresh start */ }

@@ -15,8 +15,6 @@ const LOOSE = 0.74;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
-export const screenAngle = () => (screen.orientation?.angle ?? window.orientation ?? 0) * RAD;
-
 /** Phones want to be asked before they let a page feel them move. Call from a tap. */
 export async function askTurning() {
   const D = window.DeviceOrientationEvent;
@@ -36,6 +34,7 @@ export function down(beta, gamma, angle) {
 export class Lean {
   constructor() {
     this.at = -1;
+    this.angle = 0; // how the picture lies on the phone, degrees, see turn.js
     this.now = [0, -1, 0];
     this.rest = null; // how it is held when nobody leans
     this.fresh = 0;
@@ -52,9 +51,16 @@ export class Lean {
 
   turn(e) {
     if (e.beta === null || e.gamma === null) return;
-    this.now = down(e.beta, e.gamma, screenAngle());
+    this.now = down(e.beta, e.gamma, this.angle * RAD);
     if (this.at < 0) this.centre();
     this.at = e.timeStamp || 1;
+  }
+
+  /** Which side the phone lies on, 90 or 270 as in turn.js, or 0 when it's upright or flat. */
+  get lying() {
+    const c = Math.cos(this.angle * RAD), s = Math.sin(this.angle * RAD);
+    const x = this.now[0] * c + this.now[1] * s; // along the phone's own short side
+    return !this.live || Math.abs(x) < 0.35 || Math.abs(x) < Math.abs(this.now[1] * c - this.now[0] * s) ? 0 : x < 0 ? 90 : 270;
   }
 
   /** The way it's held now, or in the next second, is the middle. */
@@ -64,8 +70,8 @@ export class Lean {
     this.side = 0; this.duck = false; this.over = this.tip = 0;
   }
 
-  /** far: degrees that take you over. busy: a finger is swiping. */
-  frame(dt, far, busy) {
+  /** far: degrees that take you over. busy: a finger is swiping. wall: there is one to stay clear of. */
+  frame(dt, far, busy, wall = false) {
     if (!this.live || !this.rest) return;
     const g0 = this.rest, g = this.now;
     // Two directions square to the resting one: the way down swings when the phone is turned like a wheel, whichever
@@ -83,10 +89,13 @@ export class Lean {
     if (this.side && over * this.side < BACK) this.side = 0;
     if (!this.side && Math.abs(over) > 1) this.side = Math.sign(over);
     this.duck = Math.abs(tip) > (this.duck ? BACK : 1);
-    // A grip changes over a song. In the middle the middle goes along; off it only very slowly.
+    // A grip changes over a song. In the middle the middle goes along. Off it, it stays, unless somebody leans for
+    // seconds without a wall anywhere: then that's simply how the phone is held now.
+    this.off = this.side || this.duck ? (this.off || 0) + dt : 0;
+    if (Math.abs(over) > 0.4 || Math.abs(tip) > 0.4) this.fresh = 0; // leaning already
     this.fresh -= dt;
     const calm = !this.side && !this.duck && Math.abs(over) < BACK && Math.abs(tip) < BACK;
-    const m = 1 - Math.exp(-dt / (this.fresh > 0 ? 0.3 : calm ? 5 : 45));
+    const m = 1 - Math.exp(-dt / (this.fresh > 0 ? 0.3 : calm ? 5 : !wall && this.off > 2 ? 1.5 : 45));
     this.rest = unit(g0.map((x, i) => x + (g[i] - x) * m));
   }
 }
