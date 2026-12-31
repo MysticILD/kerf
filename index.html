@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kerf</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="A saber rhythm game for VR browsers and phones that plays charts from Beat Saver.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="kerf.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="bar">
+  <button id="vr" hidden>Enter VR</button>
+  <label class="file" tabindex="0">Open a chart file<input id="file" type="file" accept=".zip,application/zip"></label>
+  <span id="note"></span>
+</div>
+<script type="module" src="kerf.js"></script>
+</body>
+</html>
