@@ -1,6 +1,6 @@
 Hit sounds (hits/)
 
-Made with recordings from the Versilian Community Sample Library by Versilian Studios, https://github.com/sgossner/VCSL, released under CC0 1.0. How: tools/make-hits.py.
+Made with recordings from the Versilian Community Sample Library by Versilian Studios, https://github.com/sgossner/VCSL, released under CC0 1.0, and computed noise. How: tools/make-hits.py.
 
 ----
 
