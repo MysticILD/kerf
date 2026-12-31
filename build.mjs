@@ -29,6 +29,7 @@ if (process.argv.includes('--serve')) {
   let page = readFileSync(`${out}/index.html`, 'utf8');
   for (const f of ['kerf.js', 'kerf.css']) page = page.replace(`"${f}"`, `"${f}?${createHash('sha1').update(readFileSync(`${out}/${f}`)).digest('hex').slice(0, 8)}"`);
   writeFileSync(`${out}/index.html`, page);
+  writeFileSync(`${out}/version.txt`, `Kerf build ${page.match(/kerf\.js\?(\w+)/)[1]}\n`); // to see which one is online
   console.log(`${out}/kerf.js ${(readFileSync(`${out}/kerf.js`).length / 1024).toFixed(0)} KB`);
   const licences = ['three', 'fflate', '@fontsource/sofia-sans', '@fontsource/sofia-sans-extra-condensed', '@fontsource/big-shoulders-stencil']
     .map((p) => `${p}\n\n${readFileSync(`node_modules/${p}/LICENSE`, 'utf8')}`).join('\n\n----\n\n');
