@@ -44,7 +44,7 @@ if (part.includes('1')) {
   ok('turned over, still playing', await page.evaluate(() => kerf.state === 'playing' && !kerf.phone.tall && kerf.camera.aspect > 2));
   await page.tap('.ingame .word:last-child');
   ok('Center', await page.evaluate(() => kerf.state === 'playing'));
-  await page.tap('.ingame .word:first-child'); await wait(1000);
+  await page.tap('.ingame .word:first-child'); await page.waitForFunction('kerf.state === "paused" && !document.body.classList.contains("out")', { timeout: 6000 }).catch(() => {});
   ok('Pause', await page.evaluate(() => kerf.state === 'paused' && !document.body.classList.contains('out')));
   await page.evaluate(() => { kerf.t0 = kerf.t; kerf.takeOffer(); }); await page.waitForFunction('kerf.state === "playing" && kerf.t > kerf.t0', { timeout: 15000 }).catch(() => {});
   ok('Resume', await page.evaluate(() => kerf.state === 'playing' && kerf.t > kerf.t0));

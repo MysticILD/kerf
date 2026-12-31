@@ -435,7 +435,7 @@ export class App {
       this.list = r.songs;
       this.pages = r.pages;
       if (!r.songs.length && !this.message) this.message = `Nothing found for "${this.query}"`;
-      if (r.songs.length && !r.songs.some((s) => s.hash === this.song?.hash)) this.pick(r.songs[0]);
+      if (r.songs.length && !(this.phone && this.page > 0) && !r.songs.some((s) => s.hash === this.song?.hash)) this.pick(r.songs[0]);
     } catch (e) {
       if (ticket !== this.ticket) return;
       this.message = e.message;

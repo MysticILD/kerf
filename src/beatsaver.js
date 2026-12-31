@@ -21,8 +21,15 @@ function tidy(doc) {
 
 const ORDER = { top: 'Rating', new: 'Latest', picked: 'Curated' };
 
-export async function browse(tab, query, page) {
-  const p = new URLSearchParams({ sortOrder: query ? 'Relevance' : ORDER[tab] || 'Rating', noodle: 'false', me: 'false', pageSize: String(PAGE) });
+const ASK = 20; // songs asked for at a time
+const TRIES = 8; // and how often in a row, when hardly any of them can be played here
+
+// What the last search has brought so far. Beat Saver has filters for charts that need mods, but lets many of
+// them through, so they are sorted out here and the pages are made of what is left.
+let found = null;
+
+async function ask(tab, query, page) {
+  const p = new URLSearchParams({ sortOrder: query ? 'Relevance' : ORDER[tab] || 'Rating', noodle: 'false', me: 'false', vivify: 'false', pageSize: String(ASK) });
   if (query) p.set('q', query);
   else if (tab === 'picked') p.set('curated', 'true');
   let r;
@@ -33,7 +40,22 @@ export async function browse(tab, query, page) {
   }
   if (!r.ok) throw new Error(r.status === 429 ? 'Beat Saver is asking for a short break. Try again in a minute.' : `Beat Saver answered with error ${r.status}.`);
   const j = await r.json();
-  return { songs: (j.docs || []).map(tidy).filter(Boolean), pages: j.info?.pages ?? (j.docs?.length === PAGE ? page + 2 : page + 1) };
+  const docs = j.docs || [];
+  return { songs: docs.map(tidy).filter(Boolean), last: docs.length < ASK || (j.info?.pages !== undefined && page + 1 >= j.info.pages) };
+}
+
+export async function browse(tab, query, page) {
+  const key = `${tab}|${query}`;
+  if (page === 0 || found?.key !== key) found = { key, songs: [], next: 0, end: false };
+  const f = found;
+  for (let n = 0; n < TRIES && !f.end && f.songs.length < (page + 1) * PAGE; n++) {
+    const r = await ask(tab, query, f.next);
+    f.next++;
+    f.end = r.last;
+    for (const s of r.songs) if (!f.songs.some((x) => x.hash === s.hash)) f.songs.push(s);
+  }
+  const full = Math.ceil(f.songs.length / PAGE);
+  return { songs: f.songs.slice(page * PAGE, (page + 1) * PAGE), pages: f.end ? full : Math.max(full, page + 2) };
 }
 
 export async function download(url, onPart) {
@@ -139,6 +161,7 @@ export const shelf = {
 };
 
 const covers = new Map();
+export const plain = { ok: false };
 export function cover(url, done) {
   if (!url) return null;
   const hit = covers.get(url);
@@ -147,7 +170,14 @@ export function cover(url, done) {
   covers.set(url, e);
   fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b, { resizeWidth: 512, resizeHeight: 512, resizeQuality: 'high' }))
     .then((img) => { e.img = img; e.ready = true; done(); })
-    .catch(() => { e.ready = true; done(); });
+    .catch(() => {
+      // Without leave to read it, a picture can still be shown on a page, but not in the hall.
+      if (!plain.ok) { e.ready = true; done(); return; }
+      const i = new Image();
+      i.onload = () => { e.img = i; e.ready = true; done(); };
+      i.onerror = () => { e.ready = true; done(); };
+      i.src = url;
+    });
   return null;
 }
 

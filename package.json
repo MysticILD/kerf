@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "bake": "node bake/bake.mjs",
     "dev": "node build.mjs --serve",
-    "test": "node --test test/cuts.test.js"
+    "test": "node --test test/cuts.test.js test/browse.test.js"
   },
   "dependencies": {
     "@fontsource/big-shoulders-stencil": "^6.0.3",

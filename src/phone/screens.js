@@ -1,6 +1,6 @@
 // What a phone shows around the game: songs, settings, pause and results, painted on a sawn slab.
 import { settings as S, bestOf } from '../settings.js';
-import { cover, coverNow } from '../beatsaver.js';
+import { cover, coverNow, plain } from '../beatsaver.js';
 import { clock, diffName, modeName } from '../ui/screens.js';
 
 const el = (tag, cls, ...kids) => {
@@ -26,8 +26,8 @@ export class Screens {
     this.slab.id = 'slab';
     this.bar = el('div', 'ingame', word('Pause', () => app.pause()), word('Center', () => phone.centre()));
     document.body.append(this.slab, this.bar);
+    plain.ok = true;
     this.key = '';
-    this.more = false;
   }
 
   // The part of the screen that the slab leaves free, in pixels.
@@ -85,6 +85,8 @@ export class Screens {
     const top = this.list.scrollTop;
     this.list.replaceChildren(...rows);
     this.list.scrollTop = top;
+    // A tall screen has room for more than one page of them.
+    if (this.list.scrollHeight < this.list.clientHeight + 160) this.fetchMore();
     this.paintFoot();
   }
 
