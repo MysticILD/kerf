@@ -1,9 +1,10 @@
 // What a phone shows around the game: songs, settings, pause and results, painted on a sawn slab.
-import { settings as S, bestOf } from '../settings.js';
+import { settings as S, bestOf, save } from '../settings.js';
 import { cover, coverNow, plain } from '../beatsaver.js';
 import { clock, diffName, modeName } from '../ui/screens.js';
 import { HITS } from '../hits.js';
 import { needsHome } from './full.js';
+import { MID, WIDE } from './layout.js';
 
 const el = (tag, cls, ...kids) => {
   const e = document.createElement(tag);
@@ -20,14 +21,49 @@ const word = (label, act, cls = '') => {
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ' ');
 export const TOUCH = (d) => ({ ...d, mode: `${d.mode}/touch` }); // swipes have their own best scores
 
+// The width of the track, a mark for the player, and red where the next wall is.
+class Rail {
+  constructor() {
+    this.lanes = Array.from({ length: 4 }, () => el('i'));
+    this.me = el('b');
+    this.word = el('span');
+    this.box = el('div', 'rail', ...this.lanes, this.me, this.word);
+    this.box.hidden = true;
+  }
+
+  fit(p) {
+    Object.assign(this, { w: p.w, h: p.h, at: p.at });
+    const wide = WIDE * p.kx * p.px;
+    const under = p.at + (MID - 0.33) * p.ky * p.px * 0.74 + 12;
+    const y = Math.min(under, p.h - p.edge.bottom - 10);
+    this.box.style.cssText = `width:${wide}px;left:${p.left + (p.w - wide) / 2}px;top:${p.top + y}px`;
+  }
+
+  // x: metres from the middle. d: what is coming, or null
+  put(x, duck, d) {
+    this.box.hidden = false;
+    const near = d?.group ? Math.max(0, 1 - d.left / 1.1) : 0;
+    this.lanes.forEach((l, i) => {
+      const from = -1.2 + i * 0.6 + 0.05, to = from + 0.5;
+      const hit = near > 0 && d.group.some((b) => b[0] < to && b[1] > from && (!duck || b[2] < 1.05));
+      l.style.opacity = hit ? 0.35 + 0.65 * near : 0;
+    });
+    this.me.style.left = `${50 + (x / 2.4) * 100}%`;
+    this.me.className = `${duck ? 'low' : ''}${d?.hit ? ' hit' : ''}`;
+    // Said in words until it has been done a few times
+    this.word.textContent = d && near > 0 && S.dodged < 4 && !d.safe ? { left: 'Lean left', right: 'Lean right', duck: 'Tip to duck' }[d.way] || '' : '';
+  }
+}
+
 export class Screens {
   constructor(app, phone) {
     this.app = app;
     this.phone = phone;
     this.slab = el('main', 'slab');
     this.slab.id = 'slab';
-    this.bar = el('div', 'ingame', word('Pause', () => app.pause()), this.centre = word('Center', () => phone.centre()));
-    document.body.append(this.slab, this.bar);
+    this.bar = el('div', 'ingame', word('Pause', () => app.pause()));
+    this.guide = new Rail();
+    document.body.append(this.slab, this.bar, this.guide.box);
     plain.ok = true;
     this.key = '';
   }
@@ -50,7 +86,6 @@ export class Screens {
     const { app } = this;
     const on = app.state === 'playing' || app.state === 'loading' || (app.state === 'paused' && app.waiting > 0);
     document.body.classList.toggle('out', on);
-    this.centre.hidden = S.move === 'still';
     if (on) return;
     const view = this.asking ? 'ask' : app.state === 'paused' ? 'pause' : app.state === 'results' ? 'results' : app.view === 'keys' ? 'songs' : app.view;
     if (view !== this.view) { this.slab.replaceChildren(); this.view = view; this.key = ''; this.slab.dataset.view = view; }
@@ -157,19 +192,56 @@ export class Screens {
   askDraw() {
     const { app, phone, slab } = this;
     if (slab.firstChild) return;
-    const done = () => { const ok = this.asking; this.asking = null; ok(); };
-    const say = el('p', 'say2', S.move === 'camera'
-      ? 'Tilt or move the phone to look around the track and to get past walls. The camera’s pictures stay on your phone.'
-      : 'Tilt the phone to look around the track and to get past walls.');
-    const acts = el('nav', 'acts', word('Play', () => {
+    const done = () => { const ok = this.asking; this.asking = null; this.learn = null; ok(); };
+    const say = el('p', 'say2', 'Lean the phone like a steering wheel to get past walls. Hold it however you like.');
+    const acts = el('nav', 'acts');
+    const still = word('Play without leaning', () => { S.move = 'still'; app.changed('move'); done(); });
+    const go = word('Allow and play', () => {
       acts.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       phone.allow().then((moves) => {
-        if (moves) { done(); return; }
-        say.textContent = 'Your phone didn’t share its motion sensors, so the view stays still. To change that, reload the page and allow motion when it asks.';
+        if (moves) { if (S.leant) done(); else practice(); return; }
+        say.textContent = 'Your phone didn’t share its motion sensors, so walls won’t count. To change that, reload the page and allow motion when it asks.';
         acts.replaceChildren(word('Play', done, 'big'));
       });
-    }, 'big'), word('Keep the view still', () => { S.move = 'still'; app.changed('move'); done(); }, 'big'));
-    slab.append(el('h1', '', 'Hold it straight'), say, acts);
+    }, 'big');
+    // A few seconds to try it before the first song
+    const practice = () => {
+      const strip = new Rail();
+      const steps = [['Lean left', (m) => m.side < 0], ['Now right', (m) => m.side > 0], ['Tip it away from you to duck', (m) => m.duck && !m.side]];
+      let i = 0, held = 0;
+      phone.motion.centre();
+      const start = word('Skip', () => { S.leant = 1; app.changed('leant'); done(); }, 'big');
+      say.textContent = steps[0][0];
+      say.className = 'say2 task';
+      strip.box.classList.add('try');
+      slab.insertBefore(strip.box, acts);
+      acts.replaceChildren(start);
+      this.learn = (dt) => {
+        const m = phone.motion;
+        strip.put(m.side * 0.72, m.duck, null);
+        if (i >= steps.length) return;
+        held = steps[i][1](m) ? held + dt : 0;
+        if (held < 0.12) return;
+        held = 0; i++;
+        say.textContent = i < steps.length ? steps[i][0] : 'That’s all of it.';
+        if (i === steps.length) start.textContent = 'Play';
+      };
+    };
+    slab.append(el('h1', '', 'Lean to dodge'), say, acts);
+    if (phone.motion.live) practice(); else acts.append(go, still);
+  }
+
+  /** Every frame: the strip under the field that shows where the player is and what is in the way. */
+  rail(game, dt) {
+    this.learn?.(dt);
+    const { guide, phone } = this;
+    guide.box.hidden = !game;
+    if (!game) return;
+    if (guide.w !== phone.w || guide.h !== phone.h || guide.at !== phone.at) guide.fit(phone);
+    const d = game.dodge;
+    guide.put(d.x, phone.lean?.duck, d);
+    if (d.passed > (this.seen || 0)) { S.dodged += 1; save(); }
+    this.seen = d.passed;
   }
 
   // ---- pause and results ----
@@ -232,7 +304,8 @@ export class Screens {
         el('div', 'row', this.hitRow()),
         row('Sound delay', `${S.audioOffset > 0 ? '+' : ''}${S.audioOffset} ms`, step('audioOffset', 5, -200, 400, 0), true),
         el('div', 'row', word('Set the delay by tapping along', () => app.show('sync'), 'red')),
-        row('Phone motion', { still: 'Off', tilt: 'Tilt', camera: 'Tilt and camera' }[S.move], () => { S.move = { still: 'tilt', tilt: 'camera', camera: 'still' }[S.move]; app.changed('move'); phone.setMove(); }),
+        row('Lean to dodge walls', S.move === 'lean' ? 'On' : 'Off', () => { S.move = S.move === 'lean' ? 'still' : 'lean'; app.changed('move'); phone.setMove(); }),
+        ...(S.move === 'lean' ? [row('How far to lean', { small: 'A little', normal: 'Normal', big: 'A lot' }[S.lean], () => { S.lean = { small: 'normal', normal: 'big', big: 'small' }[S.lean]; app.changed('lean'); })] : []),
         row('Fingers', S.fingers === 'any' ? 'Any color' : 'Left red, right blue', flip('fingers', 'any', 'sides')),
         ...(phone.canTick ? [row('Vibration', S.buzz > 0 ? 'On' : 'Off', () => { S.buzz = S.buzz > 0 ? 0 : 1; app.changed('buzz'); })] : []),
         row('Place', { hall: 'Quarry', shore: 'Pier' }[S.look], flip('look', 'hall', 'shore')),

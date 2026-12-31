@@ -10,6 +10,7 @@ import { Game, maxPoints, pointsFor } from '../core/game.js';
 import { place } from '../core/jump.js';
 import { quatRotate, quatInvRotate, rush, DEG } from '../core/vec.js';
 import { FIT, MID } from './layout.js';
+import { Dodge } from './lean.js';
 
 const SIZE = 0.47 * FIT.size; // metres
 export const EARLY = 0.16; // seconds before the beat from which a block can be cut
@@ -23,6 +24,7 @@ const OFF = 0.64; // a line this many blocks off the middle gets none of the 15
 const REACH = 0.62; // how far from the middle a line may pass and still cut, in blocks
 const EDGE = 14; // pixels at the edge of the glass that a finger doesn't have to reach
 const THUMB = 34; // and never less than this on the glass
+const WALL = 0.8; // of the energy, for every second in a wall
 const MEMORY = 0.35; // seconds of swipe that are looked at
 
 // How strong a swipe is for the ear, by its speed in blocks per second
@@ -47,12 +49,14 @@ export class TouchGame extends Game {
     super(chart, opts);
     this.view = view;
     this.fingers = [];
+    this.dodge = new Dodge();
   }
 
   reset(t) {
     super.reset(t);
     this.runs = [];
     this.fingers = [];
+    this.dodge = new Dodge();
   }
 
   /** Touches since the last frame have been added to the fingers, with song times. */
@@ -81,8 +85,22 @@ export class TouchGame extends Game {
     o.pos[1] = MID + (o.pos[1] - MID) * ky;
   }
 
-  // Walls are for whoever can move out of their way. When the phone doesn't share its sensors, they are scenery.
-  stepWalls(t, dt) { super.stepWalls(t, dt, this.view.head || GONE); }
+  // Walls are for whoever can get out of their way: they count when leaning is on, and are scenery when it's off.
+  stepWalls(t, dt) {
+    super.stepWalls(t, dt, GONE);
+    const { lean } = this.view;
+    if (!lean) return;
+    const { dodge } = this;
+    const hit = dodge.step(t, dt, this.walls, lean.side, lean.duck);
+    if (hit && !this.touching) {
+      this.tally.wall++;
+      this.combo = 0;
+      this.meter.drop();
+      this.emit('wall', null, 0);
+    }
+    if (hit) this.drain(WALL * dt);
+    this.touching = hit;
+  }
 
   // Whether a finger is already swiping towards a block, so that its sound can be sent off for the beat.
   expects(o, t) {

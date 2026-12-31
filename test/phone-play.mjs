@@ -6,7 +6,7 @@ const { page, log, close } = await openPhone(way, { scale: +(process.env.SCALE |
   window.DeviceOrientationEvent.requestPermission = async () => 'granted';` });
 await page.evaluate((look) => { if (look) { kerf.settings.look = look; kerf.setLook(); } return kerf.stage.place.ready; }, process.env.LOOK || '');
 await page.waitForFunction('kerf.list.length >= 3');
-await page.evaluate((o) => Object.assign(kerf.settings, { move: 'tilt', noFail: true, ...o }), JSON.parse(opt));
+await page.evaluate((o) => Object.assign(kerf.settings, { move: 'lean', leant: 1, noFail: true, ...o }), JSON.parse(opt));
 // The phone, held at 60 degrees, sent as the browser would send it
 await page.evaluate((sway, wide) => {
   window.hold = [0, 0]; // turned left, tilted up, degrees
@@ -59,7 +59,6 @@ await page.evaluate((from, mix) => {
   };
   if (from > 0) { app.audio.stop(); app.game.reset(from); app.from = from; app.go(); }
 }, +from, !!process.env.MIX);
-if (process.env.EYE) await page.evaluate(() => { const m = kerf.phone.motion; window.at = [0, 0, 0]; const f = m.frame; m.frame = function (ms, dt) { this.place(at, [0, 0, 0], true, ms); f.call(this, ms, dt); }; });
 if (process.env.FAST) await page.evaluate(() => { const g = kerf.renderer; g.setPixelRatio(0.25); g.setSize(kerf.phone.w, kerf.phone.h, false); });
 const t0 = Date.now();
 const want = shots ? shots.split(',').map((x) => x.split(':').map(Number)) : [];

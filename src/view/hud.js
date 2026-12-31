@@ -121,6 +121,7 @@ export class Hud {
     this.g = new Glyphs(scene);
     this.group = new THREE.Group();
     scene.add(this.group);
+    this.shift = [0, 0]; // for an eye that moves behind a glass, on which the numbers should stay
     this.pops = Array.from({ length: POPS }, () => ({ born: -9 }));
     this.pop = 0;
     // Energy: one bar that fills towards the player's right.
@@ -179,7 +180,10 @@ export class Hud {
       const y = p.y + (0.12 + Math.max(p.y - 0.8, 0) * 0.45 - p.y) * out;
       g.text(p.parts, x, y, -1.6 - 6.8 * out, p.h * (1 + out * 0.5), p.color, Math.min(1, k * 14, (1 - k) * 4));
     }
-    const put = (parts, [x, y, z, turn, h], color) => {
+    const [sx, sy] = this.shift;
+    this.bar.position.set(this.at.bar[0] + sx, this.at.bar[1] + sy, this.at.bar[2]);
+    const put = (parts, [px, py, z, turn, h], color) => {
+      const x = px + sx, y = py + sy;
       // A cut has depth: its upper left wall lies in shadow.
       if (this.at === PLACES.hall) g.text(parts, x - h * 0.016, y + h * 0.018, z - 0.004, h, DARK, 0.75, 0.5, turn);
       g.text(parts, x, y, z, h, color, 1, 0.5, turn);

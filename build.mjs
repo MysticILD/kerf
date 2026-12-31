@@ -18,13 +18,11 @@ f('sofia-sans', 'cyrillic-700', 'text-700-cyr');
 
 const opts = { entryPoints: ['src/main.js'], bundle: true, format: 'esm', target: 'es2022', minify: true, outfile: `${out}/kerf.js`, legalComments: 'eof' };
 if (process.argv.includes('--serve')) {
-  await build({ ...opts, entryPoints: ['src/phone/track-worker.js'], format: 'iife', outfile: `${out}/track-worker.js` });
   const c = await context({ ...opts, sourcemap: 'inline', minify: false });
   const s = await c.serve({ servedir: out, port: 8080 });
   console.log(`http://localhost:${s.port}`);
 } else {
   await build(opts);
-  await build({ ...opts, entryPoints: ['src/phone/track-worker.js'], format: 'iife', outfile: `${out}/track-worker.js` });
   // Browsers keep files for a while. With their contents in the address, an update never mixes old with new.
   let page = readFileSync(`${out}/index.html`, 'utf8');
   for (const f of ['kerf.js', 'kerf.css']) page = page.replace(`"${f}"`, `"${f}?${createHash('sha1').update(readFileSync(`${out}/${f}`)).digest('hex').slice(0, 8)}"`);

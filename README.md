@@ -10,7 +10,7 @@ Not connected to Beat Saber, Beat Games or Beat Saver. No Beat Saber models, sou
     npm run dev      # http://localhost:8080
     npm run build    # makes dist/, a folder of plain files for any https host
 
-VR, a phone's motion sensors and its camera only work from an https address, or from localhost.
+VR and a phone's motion sensors only work from an https address, or from localhost.
 
 ## Looks
 
@@ -37,17 +37,13 @@ The page shows the phone version by itself. Hold the phone upright or on its sid
 
 - **Slicing:** any number of fingers. A swipe has to run along the arrow, within 60 degrees, and cross the block within 0.16 seconds before or 0.13 after its beat. A finger that rests or creeps cuts nothing, and going back the way you came doesn't count against you unless it's right on the block and the beat.
 - **Points:** the run-up to the block is worth 70, running on past it 30, the center 15. Best scores are kept apart from the headset's.
-- **Phone motion** is a setting and starts off, so nothing moves but the blocks. *Tilt* lets you look around the track by tilting the phone, *Tilt and camera* also by moving it. Either way the blocks land where they would without it, so nothing slips away from under a finger, and walls only count when it's on.
-- **The camera's pictures** are looked at on the phone and thrown away.
-- **Center**, top right while motion is on, makes the way you hold the phone straight ahead. It also catches up slowly by itself.
+- **Leaning** is a setting and starts off. With it on, walls count: lean the phone like a steering wheel to step to the other side, tip it to duck. It goes by gravity, so any way of holding it works, and the middle follows your grip. Below 12 degrees (8 or 17 in Settings) nothing moves, above it you're over there, in the free gap nearest to that side. A line under the blocks shows where you stand and, in red, what's coming. The blocks land in the same places on the glass, leaning or not. Walls shorter than 0.15 seconds are decoration, and so is one with no way past it.
 - **Full screen:** Android phones do it by themselves when a song starts. On an iPhone or iPad, Safari only does it for pages opened from the Home Screen: Share, then Add to Home Screen.
 - **Hit sound:** Slice, Snap or Spark, or a file of your own, which stays on your device. In the headset's browser, pick the file on the page before you enter VR.
 - **How a hit sounds** follows the swing: its speed, the way it came before the block and goes on after it, and how close to the middle it went. A flick is dull and short, a full swing is bright, deep and rings out. When sound has a long way to go, as with wireless earphones, the hit is sent off early, sounding like the swing so far, and put right at the cut.
-- **Settings:** motion, whether any finger cuts any color or the left one red and the right one blue, vibration, sound delay.
+- **Settings:** leaning, whether any finger cuts any color or the left one red and the right one blue, vibration, sound delay.
 
 Songs come as Ogg Vorbis, which iPhones play since iOS 18.4. Android phones vibrate on a cut. iPhones have no vibration for pages; a page can make one of their switches knock on some versions of iOS (17.4 to 26.4 by what others report), and the game uses that where it works.
-
-The tracker in `src/phone/track.js` is written for this game. On handheld recordings with a known path (TUM RGB-D) it was 1 to 5 cm off over 20 seconds of ordinary movement, and lost its way in fast sweeps across a whole room. How far a movement goes in the hall depends on how far away the things in the room are, since one camera can't tell.
 
 ## What matches Beat Saber
 
@@ -81,11 +77,10 @@ Chart versions 2, 3 and 4 load: Standard, One Saber, No Arrows, 90, 360, Lawless
     node test/touch.mjs           # charts played by made-up thumbs, exact and sloppy
     node test/hitsound.mjs        # hit sounds, and a file of your own
     node test/phone-away.mjs      # leaving the tab, late sizes, lost sound and picture
-    node test/hold.mjs            # every way of holding a phone
     node test/phone-menu.mjs      # the phone version by touch, and with everything refused
     node test/phone-list.mjs      # the song list, filling up and scrolling
     node test/phone-play.mjs      # a chart with a bot's fingers while the phone sways
-    node test/phone-eye.mjs xyz   # the camera, fed with a recorded walk
+    node test/hold.mjs            # leaning, with thumbs that shove the phone
     node test/phone-shot.mjs tall 1 Hard name:47.6   # what the player sees at a given second
 
 The tests need SimSaber and bsmap checked out for their recordings and example charts. Their paths are at the top of each test file.
