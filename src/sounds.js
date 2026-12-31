@@ -1,4 +1,4 @@
-// Every sound of the game, worked out from scratch as numbers when the game starts. No recordings.
+// The small sounds of the game, worked out as numbers when it starts. The hits are recordings: see tools/make-hits.py.
 const TAU = 2 * Math.PI;
 
 // The same dice every time, so that the sounds are the ones that were listened to.
@@ -26,57 +26,8 @@ export function sounds(rate) {
     return s.bp;
   };
 
-  // A blade through a block, in three parts that melt into one: the edge, a short "sh" that falls as the blade goes
-  // through; the block, a stiff bar that knocks where even a phone's speaker still has some weight, 400 to 2000 Hz;
-  // and the blow under it, for headphones and headsets. All of it is over before the next block of a stream.
-  const cut = (n, p) => {
-    const noise = dice(77 + n * 13);
-    const s2 = { lp: 0, bp: 0 };
-    const ph = [0, 0, 0, 0, 0];
-    let soft = 0, softer = 0;
-    const top = 1 - Math.exp((-TAU * 5200) / rate);
-    const d = fill(rate, 0.2, (t, s) => {
-      // Noise without its top octave, which is what makes a hit sound like static
-      soft += (noise() - soft) * top;
-      softer += (soft - softer) * top;
-      const x = softer;
-      const edge = x * Math.exp(-t * 1500) * 0.9
-        + band(s, x, (2500 + 4300 * Math.exp(-t * 38)) * p, 0.9) * (1 - Math.exp(-t * 1100)) * Math.exp(-t * 44) * 2.9
-        + band(s2, x, 3350 * p, 7) * Math.exp(-t * 58) * 0.4;
-      const bend = 1 + 0.42 * Math.exp(-t * 130);
-      let bar = 0;
-      [[455, 30, 0.7], [728, 40, 0.6], [1190, 52, 0.5], [1910, 78, 0.34]].forEach(([f, fall, a], i) => {
-        ph[i] += (TAU * f * p * bend) / rate;
-        bar += Math.sin(ph[i]) * Math.exp(-t * fall) * a;
-      });
-      ph[4] += (TAU * (92 + 120 * Math.exp(-t * 48)) * p) / rate;
-      const blow = Math.sin(ph[4]) * Math.exp(-t * 28) * 0.6;
-      return Math.tanh((edge + bar * 0.8 + blow) * 1.1);
-    });
-    // The hall answers, quietly.
-    let dull = 0;
-    const wet = new Float32Array(d.length);
-    for (let i = 0; i < d.length; i++) {
-      for (const [ms, a] of [[13, 0.13], [21, 0.1], [34, 0.07]]) { const j = i - Math.round((ms * rate) / 1000); if (j >= 0) wet[i] += d[j] * a; }
-      dull += (wet[i] - dull) * 0.35;
-      const t = i / rate;
-      d[i] = (d[i] + dull) * Math.min(1, (0.2 - t) / 0.05);
-    }
-    return level(d, 0.9);
-  };
-
   const noise = dice(5);
   return {
-    cut: [1, 1.035, 0.97, 1.015, 0.985, 1.05].map((p, n) => cut(n, p)),
-    link: [1, 1.07, 0.95].map((p) => {
-      let a = 0, soft = 0;
-      const top = 1 - Math.exp((-TAU * 6500) / rate);
-      return level(fill(rate, 0.08, (t, s) => {
-        soft += (noise() - soft) * top;
-        a += (TAU * 1190 * p * (1 + 0.4 * Math.exp(-t * 160))) / rate;
-        return band(s, soft, 4200 * p, 1) * (1 - Math.exp(-t * 1500)) * Math.exp(-t * 80) * 1.6 + Math.sin(a) * Math.exp(-t * 75) * 0.35;
-      }), 0.9);
-    }),
     bad: [1, 0.93].map((p) => level(fill(rate, 0.22, (t, s) => (
       Math.sin(TAU * 95 * p * t + 2 * Math.sin(TAU * 141 * t)) * Math.exp(-t * 18) + band(s, noise(), 700, 1) * Math.exp(-t * 40) * 0.8
     )), 0.9)),
@@ -88,12 +39,12 @@ export function sounds(rate) {
   };
 }
 
-// How a cut sounds: heavier for two blocks at once, a little higher on the way up than on the way down, and
-// lighter in a fast run, where one hit after the other would add up to noise.
-export function hitOf(o, gap, pair, loose = 1) {
-  const up = o.dot ? 0 : -Math.cos(((o.angle || 0) * Math.PI) / 180); // 0 points down
+// How a hit sounds. No two are the same: each is a little higher or lower, and two blocks at once are heavier.
+// left: seconds until the next block, whose hit should not have to fight with the end of this one.
+export function hitOf(pair, left, dice = Math.random()) {
   return {
-    gain: 0.6 * (0.68 + 0.32 * Math.min(1, Math.max(0, (gap - 0.09) / 0.24))) * (pair ? 1.14 : 1),
-    rate: loose * (pair ? 0.94 : 1 + 0.035 * up + (o.c ? 0.012 : -0.012)),
+    gain: pair ? 1.12 : 1,
+    rate: pair ? 0.9 + dice * 0.1 : 0.94 + dice * 0.2,
+    until: left < 0.35 ? Math.max(0.09, left * 0.95) : 0,
   };
 }

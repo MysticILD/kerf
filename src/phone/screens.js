@@ -2,6 +2,7 @@
 import { settings as S, bestOf } from '../settings.js';
 import { cover, coverNow, plain } from '../beatsaver.js';
 import { clock, diffName, modeName } from '../ui/screens.js';
+import { HITS } from '../hits.js';
 import { needsHome } from './full.js';
 
 const el = (tag, cls, ...kids) => {
@@ -226,7 +227,9 @@ export class Screens {
       el('div', 'top', el('h1', '', 'Settings'), word('Songs', () => app.show('songs'))),
       el('div', 'rows',
         row('Music', pct(S.music), step('music', 0.05, 0, 1), true),
-        row('Hit sounds', pct(S.hits), step('hits', 0.05, 0, 1), true),
+        row('Hit volume', pct(S.hits), step('hits', 0.05, 0, 1), true),
+        row('Hit sound', S.hit === 'own' ? S.hitName || 'Your own' : HITS[S.hit], () => { const k = S.hitName ? Object.keys(HITS) : ['slice', 'snap', 'spark']; S.hit = k[(k.indexOf(S.hit) + 1) % k.length]; app.changed('hit'); }),
+        el('div', 'row', this.hitRow()),
         row('Sound delay', `${S.audioOffset > 0 ? '+' : ''}${S.audioOffset} ms`, step('audioOffset', 5, -200, 400, 0), true),
         el('div', 'row', word('Set the delay by tapping along', () => app.show('sync'), 'red')),
         row('Phone motion', { still: 'Off', tilt: 'Tilt', camera: 'Tilt and camera' }[S.move], () => { S.move = { still: 'tilt', tilt: 'camera', camera: 'still' }[S.move]; app.changed('move'); phone.setMove(); }),
@@ -238,6 +241,14 @@ export class Screens {
         row('Left-handed charts', S.mirror ? 'On' : 'Off', flip('mirror')),
         el('div', 'row', this.fileRow())));
     slab.querySelector('.rows').scrollTop = at;
+  }
+
+  hitRow() {
+    const i = el('input');
+    Object.assign(i, { type: 'file', accept: 'audio/*,.wav,.mp3,.ogg,.m4a,.flac' });
+    const w = el('label', 'word red', 'Use your own hit sound', i);
+    i.onchange = async () => { const f = i.files[0]; if (!f) return; const wrong = await this.app.openHit(f); if (wrong) w.firstChild.textContent = wrong; };
+    return w;
   }
 
   fileRow() {

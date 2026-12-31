@@ -27,6 +27,7 @@ async function start() {
 
   const open = async (f) => { if (f) app.openFile(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.zip$/i, '')); };
   $('file').onchange = (e) => { open(e.target.files[0]); e.target.value = ''; };
+  $('hit').onchange = async (e) => { const f = e.target.files[0]; if (f) $('note').textContent = (await app.openHit(f)) || `Hit sound: ${f.name}`; e.target.value = ''; };
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => { e.preventDefault(); open(e.dataTransfer.files[0]); });
 }

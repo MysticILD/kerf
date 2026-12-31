@@ -36,7 +36,7 @@ export class Audio {
     this.out.release.value = 0.08;
     this.music.connect(this.ctx.destination);
     this.fx.connect(this.out).connect(this.ctx.destination);
-    if (!this.hits.cut) this.makeSounds();
+    if (!this.hits.bad) this.makeSounds();
     this.setVolume(this.volume.music, this.volume.hits);
     this.offset = null;
     this.moved = null;
@@ -82,7 +82,7 @@ export class Audio {
     this.volume = { music, hits };
     if (!this.ctx) return;
     this.music.gain.value = music * music;
-    this.fx.gain.value = hits * hits * 1.4;
+    this.fx.gain.value = hits * hits * 1.25;
   }
 
   async decode(bytes) {
@@ -167,23 +167,30 @@ export class Audio {
     this.playing = false;
   }
 
-  sound(name, { at = 0, gain = 1, pan = 0, rate = 1 } = {}) {
-    if (!this.ctx) return;
+  // at: when it should be heard, on the audio clock. until: seconds after that when it makes room for the next.
+  sound(name, { at = 0, gain = 1, pan = 0, rate = 1, until = 0 } = {}) {
     const set = this.hits[name];
-    const s = this.ctx.createBufferSource();
+    if (!this.ctx || !set) return;
     // Never the same one twice in a row
     const n = set.length > 1 ? (set.last = ((set.last ?? 0) + 1 + ((Math.random() * (set.length - 1)) | 0)) % set.length) : 0;
-    s.buffer = set[n];
+    const one = set[n];
+    const now = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource();
+    s.buffer = one.buffer;
     s.playbackRate.value = rate;
     const g = this.ctx.createGain();
-    g.gain.value = gain;
+    g.gain.value = gain * one.gain;
     s.connect(g);
     if (pan) {
       const p = this.ctx.createStereoPanner();
       p.pan.value = pan;
       g.connect(p).connect(this.fx);
     } else g.connect(this.fx);
-    s.start(Math.max(at, this.ctx.currentTime));
+    // What comes before the hit itself is left out when there is no time for it.
+    const begin = Math.max(now, at) - one.lead / rate;
+    const late = Math.max(0, now - begin);
+    s.start(Math.max(now, begin), Math.min(one.lead, late * rate));
+    if (until) g.gain.setTargetAtTime(0, Math.max(now, at) + until, 0.025);
   }
 
   makeSounds() {
@@ -191,7 +198,7 @@ export class Audio {
       this.hits[name] = list.map((d) => {
         const b = this.ctx.createBuffer(1, d.length, this.ctx.sampleRate);
         b.getChannelData(0).set(d);
-        return b;
+        return { buffer: b, lead: 0, gain: 1 };
       });
     }
   }

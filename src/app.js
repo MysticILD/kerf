@@ -16,6 +16,7 @@ import * as screens from './ui/screens.js';
 import { Offer } from './ui/offer.js';
 import { settings as S, save, DEFAULTS, record } from './settings.js';
 import { hitOf } from './sounds.js';
+import { keepHit, loadHits } from './hits.js';
 import { Phone, isPhone } from './phone/phone.js';
 import { TOUCH } from './phone/screens.js';
 import { browse, download, Pack, shelf, coverFromPack } from './beatsaver.js';
@@ -108,6 +109,7 @@ export class App {
       }
     });
     this.fetchList();
+    this.loadHit();
   }
 
   // ---- the flat page ----
@@ -367,7 +369,7 @@ export class App {
     this.audio.wake();
     const e = cut || { nx: 0.94, ny: 0.34, nz: 0, side: 0, dx: 0.34, dy: -0.94, dz: 0, speed: 7, hand: offer.block.c };
     this.debris.split('arrow', offer.block, e, this.now % 3600, 0);
-    this.audio.sound('cut', { gain: 0.65 });
+    this.audio.sound('cut');
     this.buzz(e.hand, 1, 100);
     offer.take();
   }
@@ -480,7 +482,8 @@ export class App {
     this.audio.setVolume(S.music, S.hits);
     this.audio.userOffset = S.audioOffset / 1000;
     this.stage.moving = S.arena === 'moving';
-    if (key === 'hits') this.audio.sound('cut', { gain: 0.6 });
+    if (key === 'hits') this.audio.sound('cut');
+    if (key === 'hit') this.loadHit(true);
     if (key === 'buzz') { this.buzz(0, 1, 100); this.buzz(1, 1, 100); }
     if (key === 'rate') this.setRate();
     this.setLook();
@@ -498,7 +501,7 @@ export class App {
     this.panel.refresh();
   }
 
-  resetSettings() { Object.assign(S, DEFAULTS); this.changed('rate'); }
+  resetSettings() { Object.assign(S, DEFAULTS); this.changed('rate'); this.loadHit(); }
 
   /** Opens a chart archive the player picked from their own files. */
   async openFile(bytes, name) {
@@ -689,14 +692,37 @@ export class App {
     o.sounded = this.game;
     const link = o.kind === 'link';
     // Blocks that fall together share one sound.
-    const gap = Math.abs(o.t - this.soundT);
-    if (gap < 0.004 && !link) return;
+    if (Math.abs(o.t - this.soundT) < 0.004 && !link) return;
     if (!link) this.soundT = o.t;
     const pan = clamp(o.x * 0.35, -0.5, 0.5);
-    const loose = 0.985 + Math.random() * 0.03;
-    if (link) { this.audio.sound('link', { at, gain: 0.3, pan, rate: loose }); return; }
-    const pair = this.game.active.some((x) => x !== o && x.kind === 'note' && Math.abs(x.t - o.t) < 0.004);
-    this.audio.sound('cut', { at, pan: pair ? 0 : pan, ...hitOf(o, gap, pair, loose) });
+    // The rest of a chain is the same hit, small and quick.
+    if (link) { this.audio.sound('cut', { at, gain: 0.32, pan, rate: 1.2 + Math.random() * 0.1, until: 0.05 }); return; }
+    let left = 9, pair = false;
+    for (const x of this.game.active) {
+      if (x === o || x.kind !== 'note') continue;
+      if (Math.abs(x.t - o.t) < 0.004) pair = true;
+      else if (x.t > o.t) left = Math.min(left, x.t - o.t);
+    }
+    this.audio.sound('cut', { at, pan: pair ? 0 : pan, ...hitOf(pair, left) });
+  }
+
+  // The sound of a cut, as the settings say.
+  loadHit(say = false) {
+    const kind = S.hit;
+    return loadHits(kind).then((list) => { if (S.hit === kind) { this.audio.hits.cut = list; if (say) this.audio.sound('cut'); } })
+      .catch((e) => { console.warn(e.message); });
+  }
+
+  async openHit(file) {
+    this.audio.wake().catch(() => {});
+    try {
+      this.audio.hits.cut = [await keepHit(file)];
+      S.hit = 'own';
+      S.hitName = file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
+      this.changed('own');
+      this.audio.sound('cut');
+      return null;
+    } catch (e) { return e.message; }
   }
 
   react(e, t) {

@@ -41,6 +41,7 @@ The page shows the phone version by itself. Hold the phone upright or on its sid
 - **The camera's pictures** are looked at on the phone and thrown away.
 - **Center**, top right while motion is on, makes the way you hold the phone straight ahead. It also catches up slowly by itself.
 - **Full screen:** Android phones do it by themselves when a song starts. On an iPhone or iPad, Safari only does it for pages opened from the Home Screen: Share, then Add to Home Screen.
+- **Hit sound:** Slice, Snap or Spark, or a file of your own, which stays on your device. In the headset's browser, pick the file on the page before you enter VR.
 - **Settings:** motion, whether any finger cuts any color or the left one red and the right one blue, vibration, sound delay.
 
 Songs come as Ogg Vorbis, which iPhones play since iOS 18.4. Android phones vibrate on a cut. iPhones have no vibration for pages; a page can make one of their switches knock on some versions of iOS (17.4 to 26.4 by what others report), and the game uses that where it works.
@@ -77,6 +78,8 @@ Chart versions 2, 3 and 4 load: Standard, One Saber, No Arrows, 90, 360, Lawless
     node test/sync.mjs 0.15 0.05  # hit sounds with a slow speaker and early swings
     node test/frames.mjs Bad 0 x 86   # what the player sees at a given second
     node test/touch.mjs           # charts played by made-up thumbs, exact and sloppy
+    node test/hitsound.mjs        # hit sounds, and a file of your own
+    node test/phone-away.mjs      # leaving the tab, late sizes, lost sound and picture
     node test/hold.mjs            # every way of holding a phone
     node test/phone-menu.mjs      # the phone version by touch, and with everything refused
     node test/phone-list.mjs      # the song list, filling up and scrolling

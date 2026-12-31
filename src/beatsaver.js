@@ -146,6 +146,9 @@ export const shelf = {
   async zip(key) {
     try { return await run(['zips'], 'readonly', (t) => t.objectStore('zips').get(key)); } catch { return null; }
   },
+  async keep(key, bytes) {
+    try { await run(['zips'], 'readwrite', (t) => { t.objectStore('zips').put(bytes, key); }); } catch { /* it lasts until the page is closed */ }
+  },
   async add(song, bytes) {
     try {
       await run(['songs', 'zips'], 'readwrite', (t) => {

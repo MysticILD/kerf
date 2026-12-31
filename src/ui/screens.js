@@ -2,6 +2,7 @@
 import { W, H, BIG, INK, DIM, STONE, RED } from './panel.js';
 import { settings, bestOf } from '../settings.js';
 import { cover, coverNow } from '../beatsaver.js';
+import { HITS } from '../hits.js';
 
 const PAD = 84;
 
@@ -141,13 +142,13 @@ export function settingsScreen(p, app) {
   const signed = (v, u) => `${v > 0 ? '+' : ''}${v}${u}`;
   const left = [
     ['Music', pct(S.music), step('music', 0.05, 0, 1, 2)],
-    ['Hit sounds', pct(S.hits), step('hits', 0.05, 0, 1, 2)],
+    ['Hit volume', pct(S.hits), step('hits', 0.05, 0, 1, 2)],
+    ['Hit sound', HITS[S.hit] || HITS.slice, cycle('hit', S.hitName ? Object.keys(HITS) : ['slice', 'snap', 'spark'])],
     ['Hit sounds play', { auto: 'Automatic', beat: 'On the beat', cut: 'On the cut' }[S.hitTiming], cycle('hitTiming', ['auto', 'beat', 'cut'])],
     ['Sound delay', signed(S.audioOffset, ' ms'), step('audioOffset', 5, -200, 400)],
     null,
     ['Frame rate', `${S.rate}`, cycle('rate', app.rates)],
     ['Sharpness', pct(S.sharp), cycle('sharp', [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4])],
-    ['Lights', S.arena === 'moving' ? 'Follow the song' : 'Still', cycle('arena', ['moving', 'still'])],
   ];
   const right = [
     ['Saber tilt', `${S.angle}°`, step('angle', 1, -60, 90)],
@@ -159,6 +160,7 @@ export function settingsScreen(p, app) {
       app.changed('height');
     }],
     ['Place', { hall: 'Quarry', shore: 'Pier' }[S.look], cycle('look', ['hall', 'shore'])],
+    ['Lights', S.arena === 'moving' ? 'Follow the song' : 'Still', cycle('arena', ['moving', 'still'])],
     ['No fail', S.noFail ? 'On' : 'Off', cycle('noFail', [false, true])],
     ['Left-handed charts', S.mirror ? 'On' : 'Off', cycle('mirror', [false, true])],
   ];

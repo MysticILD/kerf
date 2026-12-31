@@ -37,7 +37,7 @@ await page.evaluate(async (latency, early) => {
 }, latency, early);
 await page.waitForFunction('kerf.t > 18.5 || kerf.state !== "playing"', { timeout: 40000 });
 const out = await page.evaluate(() => {
-  const on = (ch) => { const res = []; let i = 0, last = -1e9; for (const b of rec[ch]) for (const v of b) { if (Math.abs(v) > 0.03 && i - last > 8000) { res.push(i); last = i; } else if (Math.abs(v) > 0.03 && i - last <= 8000) { /* same sound */ } i++; } return res; };
+  const on = (ch) => { const res = []; let i = 0, last = -1e9; for (const b of rec[ch]) for (const v of b) { if (Math.abs(v) > 0.03 && i - last > 16000) { res.push(i); last = i; } else if (Math.abs(v) > 0.03 && i - last <= 16000) { /* same sound */ } i++; } return res; };
   return { a: on(0), b: on(1), rate: kerf.audio.ctx.sampleRate, tally: kerf.game.tally, lead: kerf.audio.lead };
 });
 const diffs = out.b.map((x) => { let best = 1e9; for (const y of out.a) if (Math.abs(x - y) < Math.abs(best)) best = x - y; return (best / out.rate) * 1000; });

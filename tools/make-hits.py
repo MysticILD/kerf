@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Builds the hit sounds in public/hits from recordings of real things and a few computed layers.
+
+    python3 tools/make-hits.py path/to/VCSL public/hits
+
+The recordings (slapstick, claps, snare drum, hi-hat, cabasa, brake drum) are from the Versilian Community Sample
+Library, https://github.com/sgossner/VCSL, which is CC0. Nothing here comes from another game.
+In every file the hit is LEAD seconds after the start, so that the game can put it on the beat.
+Needs numpy, scipy and ffmpeg.
+"""
+import os
+import subprocess
+import sys
+
+import numpy as np
+from scipy import signal
+from scipy.io import wavfile
+
+R = 44100
+LEAD = 0.006
+SRC, OUT = sys.argv[1], sys.argv[2]
+I = 'Idiophones/Struck Idiophones/'
+M = 'Membranophones/Struck Membranophones/'
+
+
+def rec(path, length=0.6, speed=1.0, after=0.0):
+    """A recording from its onset on, both channels, loudest point at 1. speed above 1 is shorter and higher."""
+    raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-i', os.path.join(SRC, path), '-af', f'asetrate=48000*{speed},aresample={R}' if speed != 1 else 'anull',
+                          '-ac', '2', '-ar', str(R), '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32).reshape(-1, 2).astype(float)
+    level = np.abs(x).max(1)
+    at = max(0, np.argmax(level > level.max() * 0.3) - int(0.0008 * R) + int(after * R))
+    x = x[at:at + int(length * R)]
+    x = np.pad(x, ((0, int(length * R) - len(x)), (0, 0)))
+    x[:20] *= np.linspace(0, 1, 20)[:, None]
+    return x / np.abs(x).max()
+
+
+def cut(x, kind, f, order=2):
+    return signal.sosfilt(signal.butter(order, f, kind, fs=R, output='sos'), x, axis=0)
+
+
+def shape(x, attack, fall, hold=0.0):
+    t = np.arange(len(x)) / R
+    e = np.minimum(1, t / max(attack, 1e-6)) * np.exp(-np.maximum(0, t - hold) / fall)
+    return x * e[:, None]
+
+
+def fallen(x, f0, f1, fall, q):
+    """A band pass whose frequency falls: a blade going through and out."""
+    y = np.zeros_like(x)
+    lp, bp = np.zeros(2), np.zeros(2)
+    for i in range(len(x)):
+        f = f1 + (f0 - f1) * np.exp(-i / R / fall)
+        k = 2 * np.sin(np.pi * min(f, R / 7) / R)
+        lp += k * bp
+        bp += k * (x[i] - lp - bp / q)
+        y[i] = bp
+    return y
+
+
+def thump(f0, f1, bend, fall, length=0.4):
+    t = np.arange(int(length * R)) / R
+    f = f1 + (f0 - f1) * np.exp(-t / bend)
+    y = np.sin(2 * np.pi * np.cumsum(f) / R) * np.exp(-t / fall) * np.minimum(1, t / 0.0008)
+    return np.stack([y, y], 1)
+
+
+def room(x, dice, fall, dark, wet, late=0.007):
+    """The hall's answer, different for each ear, losing its treble as it goes."""
+    n = int(fall * 7 * R)
+    t = np.arange(n) / R
+    out = np.zeros((len(x) + n, 2))
+    for c in range(2):
+        ir = dice.normal(size=n)
+        a = signal.sosfilt(signal.butter(1, dark, 'low', fs=R, output='sos'), ir) * np.exp(-t / fall)
+        a[:int(late * R)] = 0
+        a /= np.sqrt((a ** 2).sum())
+        y = signal.fftconvolve(cut(x[:, c], 'high', 260), a)
+        out[:len(y), c] += y[:len(out)]
+    out[:len(x)] = out[:len(x)] * wet + x
+    out[len(x):] *= wet
+    return out
+
+
+def mix(*parts):
+    n = max(len(p) for p, _ in parts)
+    y = np.zeros((n, 2))
+    for p, g in parts:
+        y[:len(p)] += p * g
+    return y
+
+
+def finish(x, drive, length):
+    x = np.tanh(x * drive) / np.tanh(drive)
+    x = x[:int(length * R)]
+    n = len(x)
+    x[-n // 3:] *= np.linspace(1, 0, n - (n - n // 3))[-len(x[-n // 3:]):, None] ** 1.5
+    # Every one as loud as the others, as a phone's speaker plays it: without what lies under 400 Hz
+    heard = cut(x[:int(0.15 * R)], 'high', 400)
+    x *= 0.185 / np.sqrt((heard ** 2).mean())
+    x = np.concatenate([np.zeros((int(LEAD * R), 2)), x])
+    return np.tanh(x * 0.9) / 0.9 if np.abs(x).max() > 0.95 else x
+
+
+def slice_(n):
+    d = np.random.default_rng(40 + n)
+    p = [1, 1.05, 0.96, 1.02, 0.98][n]
+    crack = cut(rec(I + f'Slapstick/slapstick_rr{n % 3 + 1}.wav', 0.2, p), 'high', 1200)
+    skin = cut(rec(I + f'Claps/Clap_rr{[2, 4, 6, 1, 5][n]}.wav', 0.25, 0.72 * p), 'band', [350, 3800], 1)
+    air = mix((rec(I + f'Hi-Hat Cymbal/HiHat_HitLoose_rr{n % 2 + 1}_Mid.wav', 0.4, 0.9 * p), 0.6), (rec(I + f'Cabasa/Cabasa1_Rub_v2_rr{n % 2 + 1}_Mid.wav', 0.4, 0.55 * p), 0.7))
+    air = fallen(air, 5600 * p, 1300 * p, 0.045, 0.8)
+    air = shape(air / np.abs(air).max(), 0.003, 0.05, 0.012)
+    x = mix((shape(crack, 0, 0.03), 0.75), (shape(skin, 0, 0.045), 1.5), (air, 0.95), (thump(170 * p, 62, 0.018, 0.045), 0.3))
+    return finish(room(x, d, 0.095, 4200, 0.45), 1.5, 0.52)
+
+
+def snap(n):
+    d = np.random.default_rng(60 + n)
+    p = [1, 1.04, 0.965, 1.02, 0.985][n]
+    claps = cut(rec(I + f'Claps/Clap_rr{[1, 5, 6, 2, 4][n]}.wav', 0.3, 1.0 * p), 'high', 500)
+    solo = rec(I + f'Claps/SoloClap_vl{4 - n % 2}.wav', 0.2, 0.86 * p)
+    drum = rec(M + f'Snare Drum, Modern 3/Snare4_rimshot_v4_rr{n % 2 + 1}_Mid.wav', 0.25, 0.9 * p)
+    crack = cut(rec(I + f'Slapstick/slapstick_rr{n % 3 + 1}.wav', 0.2, 0.9 * p), 'high', 2500)
+    x = mix((shape(claps, 0, 0.05, 0.02), 0.85), (shape(solo, 0, 0.03), 0.8), (shape(drum, 0, 0.04, 0.01), 0.45), (shape(crack, 0, 0.03), 0.7), (thump(210 * p, 84, 0.012, 0.03), 0.24))
+    return finish(room(x, d, 0.05, 6500, 0.3, 0.004), 1.7, 0.34)
+
+
+def spark(n):
+    d = np.random.default_rng(80 + n)
+    p = [1, 1.06, 0.95, 1.03, 0.975][n]
+    t = np.arange(int(0.5 * R)) / R
+    two = lambda y: np.stack([y, y], 1)
+    f = 260 * p + 2900 * p * np.exp(-t / 0.016)
+    zap = two(np.sin(2 * np.pi * np.cumsum(f) / R + 1.6 * np.exp(-t / 0.03) * np.sin(2 * np.pi * 1.5 * np.cumsum(f) / R)) * np.exp(-t / 0.03))
+    # The hum of a blade breaking up: noise that is chopped a hundred times a second
+    saw = 1 - (t * 104 * p) % 1
+    hum = d.normal(size=(len(t), 2)) * (0.25 + 0.75 * saw[:, None] ** 3)
+    hum = fallen(hum, 6500 * p, 2400 * p, 0.09, 1.3)
+    hum = shape(hum / np.abs(hum).max(), 0.002, 0.075, 0.015)
+    ring = cut(rec(I + 'Brake Drum/BrakeDrum1_Hammer_v3_rr1_Mid.wav', 0.4, 1.35 * p), 'high', 900)
+    crack = cut(rec(I + f'Slapstick/slapstick_rr{n % 3 + 1}.wav', 0.2, 1.1 * p), 'high', 1500)
+    x = mix((zap, 0.6), (hum, 1.5), (shape(ring, 0, 0.05), 0.22), (shape(crack, 0, 0.025), 0.8), (thump(150 * p, 55, 0.022, 0.055), 0.32))
+    return finish(room(x, d, 0.12, 6000, 0.38), 1.5, 0.6)
+
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
+    for name, make in (('slice', slice_), ('snap', snap), ('spark', spark)):
+        for n in range(5):
+            wavfile.write(os.path.join(OUT, f'{name}{n + 1}.wav'), R, np.round(np.clip(make(n), -1, 1) * 32767).astype(np.int16))
+        print(name)
