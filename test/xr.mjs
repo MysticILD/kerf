@@ -85,7 +85,7 @@ if (only) {
 
     kerf.pick(kerf.list[song]);
     kerf.setDiff(kerf.song.diffs[diff]);
-    const S = { angle: 20, toeIn: 7, reach: 6 };
+    const S = { angle: 5, toeIn: 7, reach: 6 };
     const go = kerf.go.bind(kerf);
     kerf.go = function () {
       if (from >= 0) { this.from = from; this.game.reset(from); }

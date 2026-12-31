@@ -1,13 +1,16 @@
 const KEY = 'kerf.settings';
 export const DEFAULTS = {
   music: 0.8, hits: 0.7, audioOffset: 0, hitTiming: 'auto',
-  angle: 20, toeIn: 7, reach: 6, buzz: 1,
+  angle: 5, toeIn: 7, reach: 6, buzz: 1,
   height: 0, rate: 90, sharp: 1, arena: 'moving', look: 'hall',
   noFail: false, mirror: false,
   move: 'still', fingers: 'any', // on a phone
 };
 export const settings = { ...DEFAULTS };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* fresh start */ }
+// The blades used to point 15 degrees further down. Whoever left that as it was gets the new angle, whoever chose
+// one of their own keeps it.
+if (!settings.straight) { if (settings.angle === 20) settings.angle = DEFAULTS.angle; settings.straight = 1; }
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private window */ } };
 
 const BEST = 'kerf.best';

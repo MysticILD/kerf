@@ -59,7 +59,7 @@ Checked against three recorded plays from SimSaber (668 cuts): 663 cuts land on 
 
 ## What doesn't
 
-- The saber angle is worked out from known controller offsets, not measured on a headset. Tilt, turn and reach are in Settings.
+- The saber angle is worked out from known offsets: the original holds the blade 40 degrees above where the controller aims, and Meta's own emulator puts a WebXR grip 45 degrees above that, which leaves 5 down. Tilt, turn and reach are in Settings.
 - The hitbox of chain links is an estimate.
 - Newer light shows (group lighting) aren't drawn. The arena follows the notes instead.
 - Environments, avatars, modifiers other than No fail and Left-handed, online leaderboards and multiplayer are not there.

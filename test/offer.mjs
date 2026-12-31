@@ -6,7 +6,7 @@ await page.waitForSelector('#vr:not([hidden])', { timeout: 15000 });
 await page.click('#vr');
 await page.waitForFunction('kerf.session && kerf.centred', { timeout: 20000 });
 await page.waitForFunction('kerf.list.length >= 3');
-const S = { angle: 20, toeIn: 7, reach: 6 };
+const S = { angle: 5, toeIn: 7, reach: 6 };
 // A blade held still, pointing at the third song
 await page.evaluate((S) => { window.drive = () => { setBlade(0, [-0.35, 0.95, -0.35, -0.6, 1.2, -1.2], S); setBlade(1, [0.3, 1.0, -0.3, 0.2, 1.1, -1.28], S); }; }, S);
 await new Promise((r) => setTimeout(r, 2500));
