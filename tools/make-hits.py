@@ -91,6 +91,16 @@ def mix(*parts):
     return y
 
 
+def softer(x, f, q, db):
+    """Takes db away around f, the part that ears tire of first."""
+    a = 10 ** (-db / 40)
+    w = 2 * np.pi * f / R
+    k = np.sin(w) / 2 / q
+    b = np.array([1 + k * a, -2 * np.cos(w), 1 - k * a])
+    c = np.array([1 + k / a, -2 * np.cos(w), 1 - k / a])
+    return signal.lfilter(b / c[0], c / c[0], x, axis=0)
+
+
 def finish(x, drive, length):
     x = np.tanh(x * drive) / np.tanh(drive)
     x = x[:int(length * R)]
@@ -98,21 +108,24 @@ def finish(x, drive, length):
     x[-n // 3:] *= np.linspace(1, 0, n - (n - n // 3))[-len(x[-n // 3:]):, None] ** 1.5
     # Every one as loud as the others, as a phone's speaker plays it: without what lies under 400 Hz
     heard = cut(x[:int(0.15 * R)], 'high', 400)
-    x *= 0.185 / np.sqrt((heard ** 2).mean())
+    x *= 0.13 / np.sqrt((heard ** 2).mean())
     x = np.concatenate([np.zeros((int(LEAD * R), 2)), x])
     return np.tanh(x * 0.9) / 0.9 if np.abs(x).max() > 0.95 else x
 
 
 def slice_(n):
     d = np.random.default_rng(40 + n)
-    p = [1, 1.05, 0.96, 1.02, 0.98][n]
-    crack = cut(rec(I + f'Slapstick/slapstick_rr{n % 3 + 1}.wav', 0.2, p), 'high', 1200)
-    skin = cut(rec(I + f'Claps/Clap_rr{[2, 4, 6, 1, 5][n]}.wav', 0.25, 0.72 * p), 'band', [350, 3800], 1)
+    p = [1, 1.02, 0.98, 1.01, 0.99][n]
+    # Heard hundreds of times in a song, so nothing in it may be sharp: the crack only marks the beat, the noise
+    # stays dark and short, and what's left is mostly the block giving way.
+    crack = cut(rec(I + f'Slapstick/slapstick_rr{n % 3 + 1}.wav', 0.2, 0.8 * p), 'band', [900, 4200], 1)
+    skin = cut(rec(I + f'Claps/Clap_rr{[2, 4, 6, 1, 5][n]}.wav', 0.25, 0.66 * p), 'band', [280, 2400], 1)
     air = mix((rec(I + f'Hi-Hat Cymbal/HiHat_HitLoose_rr{n % 2 + 1}_Mid.wav', 0.4, 0.9 * p), 0.6), (rec(I + f'Cabasa/Cabasa1_Rub_v2_rr{n % 2 + 1}_Mid.wav', 0.4, 0.55 * p), 0.7))
-    air = fallen(air, 5600 * p, 1300 * p, 0.045, 0.8)
-    air = shape(air / np.abs(air).max(), 0.003, 0.05, 0.012)
-    x = mix((shape(crack, 0, 0.03), 0.75), (shape(skin, 0, 0.045), 1.5), (air, 0.95), (thump(170 * p, 62, 0.018, 0.045), 0.3))
-    return finish(room(x, d, 0.095, 4200, 0.45), 1.5, 0.52)
+    air = cut(fallen(air, 4200 * p, 1000 * p, 0.04, 0.8), 'low', 3800, 2)
+    air = shape(air / np.abs(air).max(), 0.005, 0.036, 0.01)
+    x = mix((shape(crack, 0.0015, 0.018), 0.4), (shape(skin, 0.001, 0.04), 1.3), (air, 0.8), (thump(160 * p, 70, 0.018, 0.038), 0.17))
+    x = room(x, d, 0.06, 2600, 0.3)
+    return finish(softer(x, 3400, 0.8, 6), 1.1, 0.36)
 
 
 def snap(n):

@@ -39,12 +39,18 @@ export function sounds(rate) {
   };
 }
 
-// How a hit sounds. No two are the same: each is a little higher or lower, and two blocks at once are heavier.
-// left: seconds until the next block, whose hit should not have to fight with the end of this one.
-export function hitOf(pair, left, dice = Math.random()) {
+// How a hit sounds. It's heard a thousand times in a song, so it only changes a little from one to the next, and
+// steps back when there are many: a run should tick along with the music, not drown it.
+// since, left: seconds to the hits before and after. busy: hits per second lately.
+export function hitOf(pair, since, left, busy, dice = Math.random()) {
+  const room = Math.min(1, Math.max(0, (Math.min(since, left) - 0.1) / 0.3));
+  const crowd = Math.min(1, Math.max(0, (busy - 2.5) / 5));
   return {
-    gain: pair ? 1.12 : 1,
-    rate: pair ? 0.9 + dice * 0.1 : 0.94 + dice * 0.2,
-    until: left < 0.35 ? Math.max(0.09, left * 0.95) : 0,
+    gain: (pair ? 1.1 : 1) * (0.68 + 0.32 * room) * (1 - 0.25 * crowd),
+    rate: (pair ? 0.95 : 1) * (0.975 + dice * 0.06),
+    until: left < 0.45 ? Math.max(0.05, left * 0.6) : 0,
   };
 }
+
+/** Hits per second, as an ear would count them: the last two seconds matter most. */
+export const crowd = (busy, since) => busy * Math.exp(-since / 2) + 0.5;

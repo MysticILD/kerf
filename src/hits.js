@@ -3,6 +3,7 @@ import { shelf } from './beatsaver.js';
 
 export const HITS = { slice: 'Slice', snap: 'Snap', spark: 'Spark', own: 'Your own' };
 const COUNT = 5; // of each kind, so that a fast run isn't one sound over and over
+// The number after the ? in the address goes up when the files change, so that nobody keeps hearing old ones.
 const LEAD = 0.006; // where the hit is in the game's own files, seconds
 const KEY = 'own-hit';
 
@@ -16,7 +17,7 @@ export async function loadHits(kind) {
     kind = 'slice';
   }
   return Promise.all(Array.from({ length: COUNT }, async (_, i) => {
-    const r = await fetch(new URL(`hits/${kind}${i + 1}.wav`, document.baseURI));
+    const r = await fetch(new URL(`hits/${kind}${i + 1}.wav?2`, document.baseURI));
     if (!r.ok) throw new Error(`No hit sound: ${r.status}`);
     return { buffer: await decode(await r.arrayBuffer()), lead: LEAD, gain: 1 };
   }));
@@ -58,5 +59,5 @@ async function fit(bytes) {
     if (from + n < b.length) for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
     cut.copyToChannel(d, c);
   }
-  return { buffer: cut, lead: (at * step - from) / rate, gain: Math.min(3, 0.2 / mean) };
+  return { buffer: cut, lead: (at * step - from) / rate, gain: Math.min(3, 0.14 / mean) };
 }

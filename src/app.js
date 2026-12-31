@@ -15,7 +15,7 @@ import { Panel } from './ui/panel.js';
 import * as screens from './ui/screens.js';
 import { Offer } from './ui/offer.js';
 import { settings as S, save, DEFAULTS, record } from './settings.js';
-import { hitOf } from './sounds.js';
+import { crowd, hitOf } from './sounds.js';
 import { keepHit, loadHits } from './hits.js';
 import { Phone, isPhone } from './phone/phone.js';
 import { TOUCH } from './phone/screens.js';
@@ -638,6 +638,7 @@ export class App {
     this.game.sabers.forEach((s) => s.reset());
     this.renderer.xr.setFoveation(0.6);
     this.soundT = -9;
+    this.hitRate = 0;
     document.body.classList.add('playing');
   }
 
@@ -693,7 +694,8 @@ export class App {
     const link = o.kind === 'link';
     // Blocks that fall together share one sound.
     if (Math.abs(o.t - this.soundT) < 0.004 && !link) return;
-    if (!link) this.soundT = o.t;
+    const since = Math.max(0, o.t - this.soundT);
+    if (!link) { this.soundT = o.t; this.hitRate = crowd(this.hitRate, since); }
     const pan = clamp(o.x * 0.35, -0.5, 0.5);
     // The rest of a chain is the same hit, small and quick.
     if (link) { this.audio.sound('cut', { at, gain: 0.32, pan, rate: 1.2 + Math.random() * 0.1, until: 0.05 }); return; }
@@ -703,7 +705,7 @@ export class App {
       if (Math.abs(x.t - o.t) < 0.004) pair = true;
       else if (x.t > o.t) left = Math.min(left, x.t - o.t);
     }
-    this.audio.sound('cut', { at, pan: pair ? 0 : pan, ...hitOf(pair, left) });
+    this.audio.sound('cut', { at, pan: pair ? 0 : pan, ...hitOf(pair, since, left, this.hitRate) });
   }
 
   // The sound of a cut, as the settings say.
