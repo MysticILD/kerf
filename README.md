@@ -78,6 +78,7 @@ Chart versions 2, 3 and 4 load: Standard, One Saber, No Arrows, 90, 360, Lawless
     node test/touch.mjs           # charts played by made-up thumbs, exact and sloppy
     node test/hold.mjs            # every way of holding a phone
     node test/phone-menu.mjs      # the phone version by touch, and with everything refused
+    node test/phone-list.mjs      # the song list, filling up and scrolling
     node test/phone-play.mjs      # a chart with a bot's fingers while the phone sways
     node test/phone-eye.mjs xyz   # the camera, fed with a recorded walk
     node test/phone-shot.mjs tall 1 Hard name:47.6   # what the player sees at a given second

@@ -9,7 +9,7 @@ async function start(opt = {}) {
     window.sent = []; navigator.vibrate = (ms) => { window.sent.push(ms); return true; };
     window.DeviceOrientationEvent.requestPermission = async () => '${opt.no ? 'denied' : 'granted'}';
     navigator.mediaDevices.getUserMedia = async () => { window.camAsked = (window.camAsked || 0) + 1; ${opt.eye ? "const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#888'; g.fillRect(0, 0, 320, 240); }, 40); return window.stream = c.captureStream(30);" : "throw new DOMException('no', 'NotAllowedError');"} };` });
-  await p.page.evaluate(() => { kerf.renderer.setPixelRatio(0.3); setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 5, beta: 70, gamma: 0 })), 16); return kerf.stage.place.ready; });
+  await p.page.evaluate(() => { kerf.settings.noFail = true; kerf.renderer.setPixelRatio(0.3); setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 5, beta: 70, gamma: 0 })), 16); return kerf.stage.place.ready; });
   await p.page.waitForFunction('kerf.list.length >= 3');
   await wait(400);
   return p;
@@ -46,8 +46,9 @@ if (part.includes('1')) {
   ok('Center', await page.evaluate(() => kerf.state === 'playing'));
   await page.tap('.ingame .word:first-child'); await page.waitForFunction('kerf.state === "paused" && !document.body.classList.contains("out")', { timeout: 6000 }).catch(() => {});
   ok('Pause', await page.evaluate(() => kerf.state === 'paused' && !document.body.classList.contains('out')));
+  await page.waitForFunction('kerf.offer.act', { timeout: 6000 });
   await page.evaluate(() => { kerf.t0 = kerf.t; kerf.takeOffer(); }); await page.waitForFunction('kerf.state === "playing" && kerf.t > kerf.t0', { timeout: 15000 }).catch(() => {});
-  ok('Resume', await page.evaluate(() => kerf.state === 'playing' && kerf.t > kerf.t0));
+  ok('Resume', await page.evaluate(() => kerf.state === 'playing' && kerf.t > kerf.t0), await page.evaluate(() => JSON.stringify({ s: kerf.state, t: kerf.t, t0: kerf.t0, w: kerf.waiting, g: kerf.offer.gone, act: !!kerf.offer.act })));
   await page.evaluate(() => kerf.pause()); await wait(400);
   await page.evaluate(() => [...document.querySelectorAll('.acts .word')].pop().click()); await page.waitForFunction('kerf.state === "menu"', { timeout: 5000 }).catch(() => {});
   ok('back to the songs, camera off', await page.evaluate(() => kerf.state === 'menu' && !kerf.phone.eye.on && stream.getTracks().every((t) => t.readyState === 'ended')));
