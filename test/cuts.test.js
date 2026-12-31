@@ -126,3 +126,9 @@ test('recorded plays come out the same', { skip: !existsSync(R) && 'no recording
   }
   assert.ok(same / all > 0.99, `${same} of ${all} on the same frame`);
 });
+
+test('a harder hit is louder, brighter, deeper and longer', async () => {
+  const { shapeOf } = await import('../src/sounds.js');
+  for (let p = 0; p < 0.95; p += 0.1) for (const k of ['gain', 'top', 'low', 'rings']) assert.ok(shapeOf(p + 0.1)[k] > shapeOf(p)[k], k);
+  assert.ok(shapeOf(0.6, 0).gain < shapeOf(0.6, 1).gain);
+});

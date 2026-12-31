@@ -22,6 +22,9 @@ import { TOUCH } from './phone/screens.js';
 import { browse, download, Pack, shelf, coverFromPack } from './beatsaver.js';
 
 const RAY = new THREE.Ray();
+const AIR = 0.19; // seconds before its beat that the swing at a block can be heard, as in the original
+// How much a cut goes to the right, -1 to 1
+const across = (e) => e.dx / (Math.hypot(e.dx, e.dy, e.dz) || 1);
 const COMPRESSOR = 0.006; // the limiter on the hit sounds holds them back by this much
 const TAIL = 1.8; // seconds of song after the last block before the results
 
@@ -79,6 +82,7 @@ export class App {
     this.page = 0;
     this.pages = 1;
     this.list = [];
+    this.ringing = [];
     this.song = null;
     this.mode = 'Standard';
     this.diff = null;
@@ -369,7 +373,7 @@ export class App {
     this.audio.wake();
     const e = cut || { nx: 0.94, ny: 0.34, nz: 0, side: 0, dx: 0.34, dy: -0.94, dz: 0, speed: 7, hand: offer.block.c };
     this.debris.split('arrow', offer.block, e, this.now % 3600, 0);
-    this.audio.sound('cut');
+    this.audio.hit();
     this.buzz(e.hand, 1, 100);
     offer.take();
   }
@@ -482,7 +486,7 @@ export class App {
     this.audio.setVolume(S.music, S.hits);
     this.audio.userOffset = S.audioOffset / 1000;
     this.stage.moving = S.arena === 'moving';
-    if (key === 'hits') this.audio.sound('cut');
+    if (key === 'hits') this.audio.hit();
     if (key === 'hit') this.loadHit(true);
     if (key === 'buzz') { this.buzz(0, 1, 100); this.buzz(1, 1, 100); }
     if (key === 'rate') this.setRate();
@@ -639,6 +643,7 @@ export class App {
     this.renderer.xr.setFoveation(0.6);
     this.soundT = -9;
     this.hitRate = 0;
+    this.ringing = [];
     document.body.classList.add('playing');
   }
 
@@ -675,43 +680,62 @@ export class App {
 
   // A hit sound should land on the beat. The headset needs some time to get sound out, so a sound
   // that waits for the cut can come late. When a blade is already swinging at a block and there is
-  // no time left to wait, the sound is sent off for the beat ahead of the cut.
+  // no time left to wait, the sound is sent off for the beat ahead of the cut, sounding like the swing so far.
   hitSounds(t) {
     const { game, audio } = this;
-    if (S.hitTiming === 'cut') return;
+    const near = [0, 0];
     const lead = audio.lead + COMPRESSOR + 0.012;
     for (const o of game.active) {
-      if (o.kind === 'bomb' || o.sounded === game || o.state !== 1) continue;
+      if (o.kind === 'bomb' || o.state !== 1) continue;
       const left = o.t - t;
-      if (left > lead || left < -0.05) continue;
+      if (left < AIR && left > -0.05 && o.kind === 'note') near[o.c] = Math.max(near[o.c], game.swinging(o, t));
+      if (S.hitTiming === 'cut' || o.sounded === game || left > lead || left < -0.05) continue;
       if (this.phone ? !game.expects(o, t) : S.hitTiming === 'auto' && game.sabers[o.c].speed < 3) continue;
-      this.hitSound(o, audio.ctxAt(o.t) - COMPRESSOR);
+      this.hitSound(o, audio.ctxAt(o.t) - COMPRESSOR, { power: game.swinging(o, t), centre: 0.8 });
     }
+    // The swing itself is heard too, where there's something to swing at. Not when it would come after the hit.
+    for (let i = 0; i < 2; i++) audio.air(i, audio.lead < 0.07 && !this.noAir ? near[i] : 0, this.phone ? 0 : game.sabers[i].tx[game.sabers[i].cur] * 0.4 || 0);
+
+    let keep = 0;
+    for (const h of this.ringing) {
+      const { o } = h;
+      const late = t - o.t;
+      if (o.state === 1) { // on its way, and the blade still is, too
+        if (late > 0.07) { h.hush(0.03); continue; }
+        const p = game.swinging(o, t);
+        if (Math.abs(p - h.power) > 0.05) h.shape(p, 0.8, 0.012);
+      } else if (o.state !== 4 || late > 0.6) continue;
+      else if (!game.goesOn(o, t)) { h.hush(0.045); continue; }
+      this.ringing[keep++] = h;
+    }
+    this.ringing.length = keep;
   }
 
-  hitSound(o, at) {
+  hitSound(o, at, e) {
     o.sounded = this.game;
     const link = o.kind === 'link';
-    // Blocks that fall together share one sound.
-    if (Math.abs(o.t - this.soundT) < 0.004 && !link) return;
-    const since = Math.max(0, o.t - this.soundT);
-    if (!link) { this.soundT = o.t; this.hitRate = crowd(this.hitRate, since); }
-    const pan = clamp(o.x * 0.35, -0.5, 0.5);
-    // The rest of a chain is the same hit, small and quick.
-    if (link) { this.audio.sound('cut', { at, gain: 0.32, pan, rate: 1.2 + Math.random() * 0.1, until: 0.05 }); return; }
     let left = 9, pair = false;
     for (const x of this.game.active) {
       if (x === o || x.kind !== 'note') continue;
       if (Math.abs(x.t - o.t) < 0.004) pair = true;
       else if (x.t > o.t) left = Math.min(left, x.t - o.t);
     }
-    this.audio.sound('cut', { at, pan: pair ? 0 : pan, ...hitOf(pair, since, left, this.hitRate) });
+    if (Math.abs(o.t - this.soundT) < 0.004) pair = true;
+    else if (!link) { this.since = Math.max(0, o.t - this.soundT); this.soundT = o.t; this.hitRate = crowd(this.hitRate, this.since); }
+    const pan = clamp(o.x * 0.35, -0.5, 0.5);
+    // The rest of a chain is the same hit, small and quick.
+    const way = link ? { gain: 0.34, until: 0.04, fade: 0.025 } : hitOf(pair, this.since, left, this.hitRate);
+    const h = this.audio.hit({ at, pan, power: e.power, centre: e.centre, ...way });
+    if (!h) return;
+    h.o = o;
+    this.ringing.push(h);
+    if (e.type === 'cut') h.sweep(pan + across(e) * 0.4);
   }
 
   // The sound of a cut, as the settings say.
   loadHit(say = false) {
     const kind = S.hit;
-    return loadHits(kind).then((list) => { if (S.hit === kind) { this.audio.hits.cut = list; if (say) this.audio.sound('cut'); } })
+    return loadHits(kind).then((list) => { if (S.hit === kind) { this.audio.hits.cut = list; if (say) this.audio.hit(); } })
       .catch((e) => { console.warn(e.message); });
   }
 
@@ -722,7 +746,7 @@ export class App {
       S.hit = 'own';
       S.hitName = file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
       this.changed('own');
-      this.audio.sound('cut');
+      this.audio.hit();
       return null;
     } catch (e) { return e.message; }
   }
@@ -738,7 +762,11 @@ export class App {
         this.buzz(e.hand, link ? 0.55 : 1, link ? 30 : 100);
         if (e.o.sounded !== this.game) {
           const beat = S.hitTiming === 'cut' ? 0 : audio.ctxAt(e.o.t) - COMPRESSOR;
-          this.hitSound(e.o, beat);
+          this.hitSound(e.o, beat, e);
+        } else {
+          // It is already sounding, or so close to it that nothing could be done but guess. Now it's known.
+          const h = this.ringing.find((x) => x.o === e.o);
+          if (h) { h.shape(e.power, e.centre, 0.008); h.sweep(h.pan.pan.value + across(e) * 0.4); }
         }
         this.stage.pulse(e.hand);
         break;
@@ -749,6 +777,7 @@ export class App {
       case 'bad':
         this.debris.split(shape(), e.o, e, d, this.game.jump.njs);
         this.buzz(e.hand, 1, 170);
+        this.ringing.find((x) => x.o === e.o)?.hush(0.012);
         audio.sound('bad', { gain: 0.9 });
         this.hud.word({ color: this.phone ? 'wrong finger' : 'wrong hand', direction: 'wrong way', slow: 'too slow' }[e.why], e, this.now);
         break;

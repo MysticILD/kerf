@@ -17,7 +17,7 @@ export async function loadHits(kind) {
     kind = 'slice';
   }
   return Promise.all(Array.from({ length: COUNT[kind] }, async (_, i) => {
-    const r = await fetch(new URL(`hits/${kind}${i + 1}.wav?3`, document.baseURI));
+    const r = await fetch(new URL(`hits/${kind}${i + 1}.wav?4`, document.baseURI));
     if (!r.ok) throw new Error(`No hit sound: ${r.status}`);
     return { buffer: await decode(await r.arrayBuffer()), lead: LEAD, gain: 1 };
   }));

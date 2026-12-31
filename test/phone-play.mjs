@@ -28,7 +28,10 @@ if (await page.evaluate(() => kerf.settings.move !== 'still')) {
 await page.waitForFunction('kerf.state === "playing" || kerf.message', { timeout: 40000 });
 console.log(await page.evaluate(() => kerf.message));
 // Fingers: for every block, a straight swipe through its middle at its beat, along the arrow.
-await page.evaluate((from) => {
+// MIX=1: every other block gets a short slow swipe, the rest a long quick one, to see that they sound different.
+await page.evaluate((from, mix) => {
+  window.hits = [];
+  const hit = kerf.audio.hit.bind(kerf.audio); kerf.audio.hit = (o) => { const h = hit(o); hits.push(h); return h; };
   const app = kerf, el = document.getElementById('view');
   const real = performance.now.bind(performance);
   window.err = [];
@@ -47,15 +50,15 @@ await page.evaluate((from) => {
       const k = Math.min(1, (t - (o.t - 0.08)) / 0.16);
       if (o.state === 1 || !f.at) { if (g.onGlass(o, Math.max(t, o.t - 0.02), G)) f.at = { ...G }; }
       if (!f.at) { plan.delete(o); continue; }
-      const L = f.at.size * 2.6 * (k - 0.5), a = f.at.dir;
+      const L = f.at.size * (mix ? (f.id % 2 ? 0.9 : 4.2) : 2.6) * (k - 0.5), a = f.at.dir;
       const p = [f.at.x + Math.cos(a) * L, f.at.y + Math.sin(a) * L];
-      if (!f.k++) send('touchstart', p, f.id); else send('touchmove', p, f.id);
+      if (!f.k++) { o.finger = f.id; send('touchstart', p, f.id); } else send('touchmove', p, f.id);
       if (k >= 1) { send('touchend', p, f.id); o.done = g; plan.delete(o); }
     }
     return old.call(app, now, dt);
   };
   if (from > 0) { app.audio.stop(); app.game.reset(from); app.from = from; app.go(); }
-}, +from);
+}, +from, !!process.env.MIX);
 if (process.env.EYE) await page.evaluate(() => { const m = kerf.phone.motion; window.at = [0, 0, 0]; const f = m.frame; m.frame = function (ms, dt) { this.place(at, [0, 0, 0], true, ms); f.call(this, ms, dt); }; });
 if (process.env.FAST) await page.evaluate(() => { const g = kerf.renderer; g.setPixelRatio(0.25); g.setSize(kerf.phone.w, kerf.phone.h, false); });
 const t0 = Date.now();
@@ -66,6 +69,7 @@ while ((Date.now() - t0) / 1000 < +sec) {
   if (await page.evaluate(() => kerf.state !== 'playing')) break;
 }
 console.log(await page.evaluate(() => { const g = kerf.game, T = g.tally; return JSON.stringify({ state: kerf.state, t: +kerf.t.toFixed(1), ...T, fps: +(kerf.stats.frames / kerf.stats.gap.slice(0, kerf.stats.frames).reduce((a, b) => a + b, 0) * 1000).toFixed(1), pct: g.percent, sharp: kerf.phone.sharp }); }));
+if (process.env.MIX) console.log(await page.evaluate(() => [1, 0].map((odd) => { const p = hits.filter((h) => h?.o && h.o.kind === 'note' && h.o.finger % 2 === odd).map((h) => h.power).sort((a, b) => a - b); return `${odd ? 'short' : 'long'} swipes: ${p.length} sounds, power ${p[p.length >> 1]?.toFixed(2)} (${p[0]?.toFixed(2)} to ${p.at(-1)?.toFixed(2)})`; }).join('\n')));
 if (process.env.END) { await page.evaluate(() => kerf.pause()); await new Promise((r) => setTimeout(r, 500)); await page.screenshot({ path: `shots/pp-${way}-pause.png` }); await page.evaluate(() => { kerf.state = 'playing'; kerf.end(false); }); await new Promise((r) => setTimeout(r, 600)); await page.screenshot({ path: `shots/pp-${way}-results.png` }); }
 console.log(log.filter((l) => !/404/.test(l)).slice(0, 5).join('\n').slice(0, 1500));
 await close();

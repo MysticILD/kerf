@@ -1,6 +1,51 @@
 // Music, hit sounds and the song clock everything else follows.
 import { clamp } from './core/vec.js';
-import { sounds } from './sounds.js';
+import { shapeOf, sounds } from './sounds.js';
+
+// One hit that is sounding or about to. Its beat is fixed, what it sounds like is not: the sound may have to be on its
+// way before the blade is there, so it goes by the swing so far and is put right when the cut comes.
+class Hit {
+  constructor(audio, one, at, { gain, pan, until, fade, rate }) {
+    const { ctx } = audio;
+    this.ctx = ctx; this.at = at; this.share = gain * one.gain; this.pitch = rate; this.until = until; this.fade = fade;
+    const s = this.source = ctx.createBufferSource();
+    s.buffer = one.buffer;
+    this.low = ctx.createBiquadFilter(); this.low.type = 'lowshelf'; this.low.frequency.value = 230;
+    this.top = ctx.createBiquadFilter(); this.top.type = 'lowpass'; this.top.Q.value = -1;
+    this.level = ctx.createGain();
+    this.end = ctx.createGain();
+    this.pan = ctx.createStereoPanner();
+    this.pan.pan.value = pan;
+    s.connect(this.low).connect(this.top).connect(this.level).connect(this.end).connect(this.pan).connect(audio.fx);
+  }
+
+  // settle: seconds the change takes; none before the sound has begun
+  shape(power, centre, settle = 0) {
+    const w = shapeOf(power, centre);
+    this.power = power;
+    const now = this.ctx.currentTime;
+    const put = (p, v) => { if (settle) p.setTargetAtTime(v, now, settle); else p.value = v; };
+    put(this.level.gain, w.gain * this.share);
+    put(this.top.frequency, Math.min(w.top, this.ctx.sampleRate * 0.45));
+    put(this.low.gain, w.low);
+    put(this.source.playbackRate, w.rate * this.pitch);
+    const sinks = this.until < w.rings;
+    this.stop(Math.max(now, this.at + (sinks ? this.until : w.rings)), sinks ? Math.min(this.fade, w.fade) : w.fade);
+  }
+
+  stop(when, fade) {
+    const g = this.end.gain;
+    g.cancelScheduledValues(0);
+    g.setTargetAtTime(0, when, fade);
+    this.ends = when;
+  }
+
+  // Sinks from here on, unless it is doing that already.
+  hush(fade) { const now = this.ctx.currentTime; if (this.ends > now) this.stop(now, fade); }
+
+  // The sound goes on in the direction of the blade.
+  sweep(to) { this.pan.pan.setTargetAtTime(clamp(to, -0.8, 0.8), Math.max(this.ctx.currentTime, this.at), 0.06); }
+}
 
 export class Audio {
   constructor() {
@@ -167,14 +212,56 @@ export class Audio {
     this.playing = false;
   }
 
-  // at: when it should be heard, on the audio clock. until: seconds after that when it makes room for the next.
-  sound(name, { at = 0, gain = 1, pan = 0, rate = 1, until = 0, fade = 0.025 } = {}) {
+  // Never the same one twice in a row
+  one(set) {
+    return set[set.length > 1 ? (set.last = ((set.last ?? 0) + 1 + ((Math.random() * (set.length - 1)) | 0)) % set.length) : 0];
+  }
+
+  // What comes before the hit itself is left out when there is no time for it.
+  launch(s, one, at, rate) {
+    const now = this.ctx.currentTime;
+    const begin = Math.max(now, at) - one.lead / rate;
+    s.start(Math.max(now, begin), Math.min(one.lead, Math.max(0, now - begin) * rate));
+  }
+
+  /** The sound of a cut. Returns it, so that it can be changed while it lasts. */
+  hit({ at = 0, power = 0.75, centre = 0.8, gain = 1, pan = 0, until = 9, fade = 0.1, dice = Math.random() } = {}) {
+    if (!this.ctx || !this.hits.cut) return null;
+    const one = this.one(this.hits.cut);
+    const h = new Hit(this, one, Math.max(at, this.ctx.currentTime), { gain, pan, until, fade, rate: 0.96 + dice * 0.08 });
+    h.shape(power, centre);
+    this.launch(h.source, one, at, h.source.playbackRate.value);
+    return h;
+  }
+
+  // The air a blade moves, one for each hand, louder and higher the faster it goes. speed: 0 to 1
+  air(i, speed, pan) {
+    if (!this.ctx || !this.hits.air) return;
+    let a = this.airs?.[i];
+    if (!a || a.ctx !== this.ctx) {
+      if (!speed) return;
+      const { ctx } = this;
+      a = { ctx, s: ctx.createBufferSource(), band: ctx.createBiquadFilter(), g: ctx.createGain(), p: ctx.createStereoPanner(), last: 0 };
+      a.s.buffer = this.hits.air[0].buffer; a.s.loop = true;
+      a.band.type = 'bandpass'; a.band.Q.value = 0.7;
+      a.g.gain.value = 0;
+      a.s.connect(a.band).connect(a.g).connect(a.p).connect(this.fx);
+      a.s.start(0, i);
+      (this.airs || (this.airs = []))[i] = a;
+    }
+    if (!speed && !a.last) return;
+    a.last = speed;
+    const now = this.ctx.currentTime;
+    a.g.gain.setTargetAtTime(0.45 * speed * speed, now, speed ? 0.018 : 0.05);
+    a.band.frequency.setTargetAtTime(300 + 2300 * speed * speed, now, 0.025);
+    a.p.pan.setTargetAtTime(clamp(pan, -0.8, 0.8), now, 0.03);
+  }
+
+  // at: when it should be heard, on the audio clock.
+  sound(name, { at = 0, gain = 1, pan = 0, rate = 1 } = {}) {
     const set = this.hits[name];
     if (!this.ctx || !set) return;
-    // Never the same one twice in a row
-    const n = set.length > 1 ? (set.last = ((set.last ?? 0) + 1 + ((Math.random() * (set.length - 1)) | 0)) % set.length) : 0;
-    const one = set[n];
-    const now = this.ctx.currentTime;
+    const one = this.one(set);
     const s = this.ctx.createBufferSource();
     s.buffer = one.buffer;
     s.playbackRate.value = rate;
@@ -186,11 +273,7 @@ export class Audio {
       p.pan.value = pan;
       g.connect(p).connect(this.fx);
     } else g.connect(this.fx);
-    // What comes before the hit itself is left out when there is no time for it.
-    const begin = Math.max(now, at) - one.lead / rate;
-    const late = Math.max(0, now - begin);
-    s.start(Math.max(now, begin), Math.min(one.lead, late * rate));
-    if (until) g.gain.setTargetAtTime(0, Math.max(now, at) + until, fade);
+    this.launch(s, one, at, rate);
   }
 
   makeSounds() {

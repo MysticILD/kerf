@@ -2,7 +2,7 @@
 import { Saber, Swing, MIN_CUT_SPEED } from './saber.js';
 import { prepare, place, speedAt, heightOffset, MOVE_TIME, CUT_PLANE } from './jump.js';
 import { toNoteSpace, sweepSteps, near, setPiece, pieceHitsBox, pieceHitsBall } from './hit.js';
-import { quatInvRotate, quatRotate, RAD, DEG } from './vec.js';
+import { quatInvRotate, quatRotate, rush, RAD, DEG } from './vec.js';
 
 export const MISS_AFTER = 0.15; // seconds past the beat until a note counts as missed
 const CUT_CONE = 60; // degrees either side of the arrow
@@ -22,6 +22,9 @@ export class Meter {
   }
   drop() { this.fill = 0; if (this.level > 0) this.level--; }
 }
+
+// How strong a swing is for the ear: how fast the tip goes (metres per second) and how far the blade has come.
+const powerOf = (s) => rush(s.speed, 2.5, 34) * (0.55 + 0.45 * s.preSwing());
 
 export const maxPoints = (o) => (o.kind === 'link' ? 20 : o.chain ? 85 : 115);
 
@@ -214,6 +217,7 @@ export class Game {
       sw.mult = mult;
       sw.most = most;
       sw.hand = hand;
+      sw.speed = s.speed;
     } else if (!ok && h.bad >= 0) {
       o.state = 4;
       this.tally.bad++;
@@ -231,8 +235,19 @@ export class Game {
     e.nx = s.nx[c]; e.ny = s.ny[c]; e.nz = s.nz[c];
     e.side = side; // signed distance from the cut to the note's centre
     e.speed = s.speed;
+    e.power = powerOf(s);
+    e.centre = 1 - Math.min(1, Math.abs(side) / 0.3);
     e.dx = s.tx[c] - s.tx[p]; e.dy = s.ty[c] - s.ty[p]; e.dz = s.tz[c] - s.tz[p];
     e.late = t - e.o.t;
+  }
+
+  /** The swing of the hand that a note is for, right now, 0 to 1. */
+  swinging(o) { return this.sabers[o.c].count > 2 ? powerOf(this.sabers[o.c]) : 0; }
+
+  /** What comes after a cut: false once the blade has stopped short, before the follow-through was done. */
+  goesOn(o) {
+    const s = this.swings.find((x) => x.active && x.note === o);
+    return !s || s.post > 0.7 || s.saber.speed > Math.max(1.5, s.speed * 0.2);
   }
 
   finishSwing(sw) {

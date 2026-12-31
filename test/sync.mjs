@@ -22,6 +22,7 @@ const early = +(process.argv[3] || 0); // seconds the bot swings ahead of the be
 await page.evaluate(async (latency, early) => {
   await kerf.audio.wake();
   const a = kerf.audio;
+  kerf.noAir = true; // only the hits, or the swing before them would be taken for one
   if (latency) a.measureLatency = function () { this.latency = latency; };
   const c = a.ctx;
   const m = c.createChannelMerger(2);
@@ -33,15 +34,33 @@ await page.evaluate(async (latency, early) => {
   kerf.pick(kerf.list.find((s) => s.title === 'Clicks'));
   const r = kerf.renderer.render.bind(kerf.renderer); let n = 0; kerf.renderer.render = (x, y) => { if (n++ % 10 === 0) r(x, y); };
   await kerf.play({ watch: true });
-  const pose = kerf.bot.pose.bind(kerf.bot); kerf.bot.pose = (h, t) => pose(h, t + early);
+  // The first half of the song is played with small swings, the second with full ones.
+  const pose = kerf.bot.pose.bind(kerf.bot);
+  kerf.bot.pose = (h, t) => {
+    const p = pose(h, t + early);
+    if (t > 10.2) return p;
+    const d = [(p[3] - p[0]) * 0.35, (p[4] - p[1]) * 0.35, (p[5] - p[2]) * 0.35 - 0.65], m = Math.hypot(...d);
+    for (let i = 0; i < 3; i++) p[3 + i] = p[i] + d[i] / m;
+    return p;
+  };
+  window.hits = [];
+  const hit = a.hit.bind(a); a.hit = (o) => { const h = hit(o); hits.push(h); return h; };
 }, latency, early);
 await page.waitForFunction('kerf.t > 18.5 || kerf.state !== "playing"', { timeout: 40000 });
 const out = await page.evaluate(() => {
-  const on = (ch) => { const res = []; let i = 0, last = -1e9; for (const b of rec[ch]) for (const v of b) { if (Math.abs(v) > 0.03 && i - last > 16000) { res.push(i); last = i; } else if (Math.abs(v) > 0.03 && i - last <= 16000) { /* same sound */ } i++; } return res; };
-  return { a: on(0), b: on(1), rate: kerf.audio.ctx.sampleRate, tally: kerf.game.tally, lead: kerf.audio.lead };
+  const on = (ch, line = 0.03) => { const res = []; let i = 0, last = -1e9; for (const b of rec[ch]) for (const v of b) { if (Math.abs(v) > line && i - last > 16000) { res.push(i); last = i; } else if (Math.abs(v) > line && i - last <= 16000) { /* same sound */ } i++; } return res; };
+  // Quiet sounds cross a line later than loud ones, so each is measured by its own loudness.
+  const all = rec[1].flatMap((b) => [...b]);
+  const b = on(1, 0.012).map((i) => { let top = 0; for (let k = i; k < i + 1500; k++) top = Math.max(top, Math.abs(all[k] || 0)); let k = Math.max(0, i - 900); while (Math.abs(all[k]) < top * 0.12) k++; return k; });
+  return { a: on(0), b, rate: kerf.audio.ctx.sampleRate, tally: kerf.game.tally, hits: hits.map((h) => [h.o.t, h.power]), loud: (() => { return hits.length ? b.map((i) => { let e = 0; for (let k = i; k < i + 9000; k++) e += (all[k] || 0) ** 2; return 10 * Math.log10(e / 9000); }) : []; })(), lead: kerf.audio.lead };
 });
 const diffs = out.b.map((x) => { let best = 1e9; for (const y of out.a) if (Math.abs(x - y) < Math.abs(best)) best = x - y; return (best / out.rate) * 1000; });
+if (process.env.EACH) console.log(diffs.map((x) => x.toFixed(1)).join(' '));
 diffs.sort((x, y) => x - y);
 console.log(`latency ${latency * 1000} ms, swings ${early * 1000} ms early: ${out.a.length} clicks, ${out.b.length} hit sounds, cut ${out.tally.cut}, off by ms: min ${diffs[0]?.toFixed(1)} median ${diffs[diffs.length >> 1]?.toFixed(1)} max ${diffs.at(-1)?.toFixed(1)}`);
+const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1] ?? 0;
+const half = (a) => [mid(a.slice(0, 11)), mid(a.slice(-11))];
+const [weak, full] = half(out.hits.map((h) => h[1])), [quiet, loud] = half(out.loud);
+console.log(`small swings: power ${weak.toFixed(2)}, ${quiet.toFixed(1)} dB; full swings: power ${full.toFixed(2)}, ${loud.toFixed(1)} dB`);
 if (log.filter((l) => !/404|deprec/i.test(l)).length) console.log(log);
 await close();

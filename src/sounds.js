@@ -35,21 +35,34 @@ export function sounds(rate) {
       Math.sin(TAU * (48 + 90 * Math.exp(-t * 14)) * t) * Math.exp(-t * 7) + band(s, noise(), 420, 0.8) * Math.exp(-t * 11)
     )), 0.9)],
     tap: [level(fill(rate, 0.03, (t) => Math.sin(TAU * 1500 * t) * Math.exp(-t * 220)), 0.9)],
+    air: [level(fill(rate, 2.7, () => noise()), 0.9)], // what a blade moves, see Audio.air
     tick: [level(fill(rate, 0.05, (t) => (Math.sin(TAU * 1900 * t) + 0.5 * noise()) * Math.exp(-t * 160)), 0.9)],
   };
 }
 
-// How a hit sounds. It's heard a thousand times in a song, so it only changes a little from one to the next, and
-// steps back when there are many: a run should tick along with the music, not drown it.
-// since, left: seconds to the hits before and after. busy: hits per second lately.
-export function hitOf(pair, since, left, busy, dice = Math.random()) {
+// How a hit sounds depends on how the block was hit.
+// power: 0 for the weakest cut there is, 1 for a full swing. centre: 0 at the edge of the block, 1 through its middle.
+export function shapeOf(power, centre = 0.8) {
+  const p = Math.min(1, Math.max(0, power));
+  const edge = 1 - Math.min(1, Math.max(0, centre));
+  return {
+    gain: 10 ** ((-9 + 10.5 * p ** 0.8 - 2.5 * edge) / 20),
+    top: 2000 * 2 ** (3.3 * p), // Hz, where its treble ends
+    low: -10 + 13 * p - 9 * edge, // dB, how much rumble it has
+    rate: 0.88 + 0.22 * p,
+    rings: 0.045 + 0.45 * p ** 1.6, // seconds until it starts to die away
+    fade: 0.03 + 0.1 * p,
+  };
+}
+
+// What the notes around it do to a hit. since, left: seconds to the hits before and after. busy: hits per second
+// lately. A run should tick along with the music, not drown it, and never turn into one long hiss.
+export function hitOf(pair, since, left, busy) {
   const room = Math.min(1, Math.max(0, (Math.min(since, left) - 0.1) / 0.3));
   const crowd = Math.min(1, Math.max(0, (busy - 2.5) / 5));
   return {
-    gain: (pair ? 1.1 : 1) * (0.8 + 0.2 * room) * (1 - 0.2 * crowd),
-    rate: (pair ? 0.95 : 1) * (0.94 + dice * 0.13),
-    // It rings out unless another one is coming: then it sinks in time for that, or a fast run would be one long hiss.
-    until: left < 0.6 ? Math.max(0.04, left * 0.45) : 0,
+    gain: (pair ? 0.85 : 1) * (0.8 + 0.2 * room) * (1 - 0.2 * crowd), // two at once are two sounds
+    until: left < 0.6 ? Math.max(0.04, left * 0.45) : 9,
     fade: Math.max(0.025, Math.min(0.12, left * 0.33)),
   };
 }

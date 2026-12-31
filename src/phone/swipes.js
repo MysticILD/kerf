@@ -8,7 +8,7 @@
 // which is the original's split, with lengths in place of angles.
 import { Game, maxPoints, pointsFor } from '../core/game.js';
 import { place } from '../core/jump.js';
-import { quatRotate, quatInvRotate, DEG } from '../core/vec.js';
+import { quatRotate, quatInvRotate, rush, DEG } from '../core/vec.js';
 import { FIT, MID } from './layout.js';
 
 const SIZE = 0.47 * FIT.size; // metres
@@ -187,6 +187,9 @@ export class TouchGame extends Game {
     f.color = o.c;
     const e = this.info(this.emit('cut', o, o.c), f, i, h, way);
     e.mult = mult;
+    const ran = this.before(f, i, h, way), rooms = this.rooms(h, way);
+    e.power = rush(speed / size, SPEED, 45) * (0.55 + 0.45 * Math.min(1, ran / Math.min(BEFORE * size, rooms[0])));
+    e.centre = 1;
     if (o.kind === 'link') {
       this.score += 20 * mult;
       this.maxScore += most;
@@ -200,10 +203,33 @@ export class TouchGame extends Game {
     const off2 = (p) => Math.abs((p.x - f.x[j]) * nx + (p.y - f.y[j]) * ny) / size;
     if (!this.onGlass(o, Math.max(o.t, Math.min(h.t, o.t + 0.04)), L)) L.x = 1e9;
     const dist = Math.min(off2(h), off2(L));
+    e.centre = 1 - Math.min(1, dist / OFF);
     // The block comes apart as soon as the finger gets to it, but its middle is still ahead: that much belongs to the run-up.
     this.onGlass(o, Math.max(o.t, h.t), L);
     const ahead = Math.max(0, (h.x - h.px) * Math.cos(way) + (h.y - h.py) * Math.sin(way), Math.min(size * 1.2, (L.x - h.px) * Math.cos(way) + (L.y - h.py) * Math.sin(way)));
-    this.runs.push({ f, o, i, way, size, mult, most, t: h.t, dist, ran: this.before(f, i, h, way), ahead, rooms: this.rooms(h, way), quick: Math.max(0, speed / size - 6) * 0.04, pre: 0, post: 0, at: h.u });
+    this.runs.push({ f, o, i, way, size, mult, most, t: h.t, dist, ran, ahead, rooms, quick: Math.max(0, speed / size - 6) * 0.04, pre: 0, post: 0, at: h.u });
+  }
+
+  // The fastest finger that is on its way, 0 to 1, for the sound
+  swinging(o, t) {
+    let best = 0;
+    if (!this.onGlass(o, t, G)) return 0;
+    for (const f of this.fingers) best = Math.max(best, rush(this.pace(f, t) / Math.max(G.size, THUMB * 1.3), SPEED, 45));
+    return best;
+  }
+
+  goesOn(o, t) {
+    const r = this.runs.find((x) => x.o === o);
+    return !r || r.post > 0.7 || (r.f.down && this.pace(r.f, t) > SPEED * r.size * 0.6);
+  }
+
+  // Pixels per second over the last few moments
+  pace(f, t) {
+    const n = f.x.length - 1;
+    if (n < 1 || !f.down || t - f.t[n] > 0.05) return 0;
+    let k = n - 1;
+    while (k > 0 && f.t[n] - f.t[k] < 0.03) k--;
+    return Math.hypot(f.x[n] - f.x[k], f.y[n] - f.y[k]) / Math.max(0.004, f.t[n] - f.t[k]);
   }
 
   // How much glass there is before and behind a block, along the swipe. Next to the edge of the screen nobody can

@@ -42,6 +42,7 @@ The page shows the phone version by itself. Hold the phone upright or on its sid
 - **Center**, top right while motion is on, makes the way you hold the phone straight ahead. It also catches up slowly by itself.
 - **Full screen:** Android phones do it by themselves when a song starts. On an iPhone or iPad, Safari only does it for pages opened from the Home Screen: Share, then Add to Home Screen.
 - **Hit sound:** Slice, Snap or Spark, or a file of your own, which stays on your device. In the headset's browser, pick the file on the page before you enter VR.
+- **How a hit sounds** follows the swing: its speed, the way it came before the block and goes on after it, and how close to the middle it went. A flick is dull and short, a full swing is bright, deep and rings out. When sound has a long way to go, as with wireless earphones, the hit is sent off early, sounding like the swing so far, and put right at the cut.
 - **Settings:** motion, whether any finger cuts any color or the left one red and the right one blue, vibration, sound delay.
 
 Songs come as Ogg Vorbis, which iPhones play since iOS 18.4. Android phones vibrate on a cut. iPhones have no vibration for pages; a page can make one of their switches knock on some versions of iOS (17.4 to 26.4 by what others report), and the game uses that where it works.

@@ -71,3 +71,6 @@ export function quatFromBasis(o, xx, xy, xz, yx, yy, yz, zx, zy, zz) {
   }
   return o;
 }
+
+/** Speed as an ear judges it: every doubling counts the same. least and most are where 0 and 1 are. */
+export const rush = (speed, least, most) => Math.min(1, Math.max(0, Math.log(Math.max(speed, 1e-6) / least) / Math.log(most / least)));
