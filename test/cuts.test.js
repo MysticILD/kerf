@@ -108,7 +108,7 @@ test('left-handed charts are mirrored', () => {
 });
 
 // Recorded plays from the real game aren't part of this repository. Point KERF_REPLAYS at a copy of MetaGuard/SimSaber.
-const R = process.env.KERF_REPLAYS || '/home/user/ref/SimSaber';
+const R = process.env.KERF_REPLAYS || '../ref/SimSaber';
 test('recorded plays come out the same', { skip: !existsSync(R) && 'no recordings here' }, () => {
   let same = 0;
   let all = 0;

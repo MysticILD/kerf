@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs'; import { join } from 'node:path';
 import { parseInfo, parseJson, buildChart, halfJump, defaultNjs } from '../src/core/chart.js';
 import { Game } from '../src/core/game.js'; import { Bot } from '../src/core/bot.js';
-const root = process.argv[2] || '/home/user/ref/bsmap/tests/resources/examples';
+const root = process.argv[2] || '../ref/bsmap/tests/resources/examples';
 const rd = (d, f) => { const n = f && readdirSync(d).find((x) => x.toLowerCase() === f.toLowerCase()); return n ? parseJson(readFileSync(join(d, n), 'utf8')) : undefined; };
 for (const m of readdirSync(root)) {
   const dir = join(root, m); const raw = rd(dir, 'info.dat'); if (!raw) continue; const info = parseInfo(raw);

@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { zipSync } from 'fflate';
 
-const REF = process.env.KERF_MAPS || '/home/user/ref/SimSaber';
+const REF = process.env.KERF_MAPS || '../ref/SimSaber';
 const MAPS = [
   ['2b69a', '2b69a (As It Was - Taddus)', 'As It Was', 'Harry Styles', 'Taddus', 174, 167, [['Easy', 10, 129, 0.8], ['Normal', 13, 241, 1.5], ['Hard', 15, 494, 3.0]]],
   ['1677a', 'testData/Bang/map', 'Bang!', 'AJR', 'BrightKnight', 140, 170, [['Easy', 11, 275, 1.6], ['Normal', 12, 406, 2.4], ['Hard', 13, 485, 2.9], ['Expert', 15, 552, 3.3], ['ExpertPlus', 18, 735, 4.4]]],

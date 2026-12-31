@@ -1,5 +1,5 @@
 import { runReplay } from './replay-run.js';
-const R = '/home/user/ref/SimSaber/';
+const R = '../ref/SimSaber/';
 const every = +(process.argv[2] || 1);
 for (const [m, f] of [['2b69a (As It Was - Taddus)', 'sample.bsor'], ['testData/Bang/map', 'testData/Bang/replay.bsor'], ['testData/motion/map', 'testData/motion/replay.bsor']]) {
   const { r, game, rows, unmatched } = runReplay(R + m, R + f, every);

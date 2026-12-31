@@ -1,7 +1,7 @@
 // Example charts that ship with bsmap, added to the pretend Beat Saver with silent audio.
 import { extra, doc, zipMap } from './browser.mjs';
 import { unzipSync, zipSync } from 'fflate';
-const EX = '/home/user/ref/bsmap/tests/resources/examples/';
+const EX = '../ref/bsmap/tests/resources/examples/';
 const silent = new Uint8Array(44 + 8000 * 400); { const d = new DataView(silent.buffer); const s = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0))); s(0, 'RIFF'); d.setUint32(4, silent.length - 8, true); s(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 4000, true); d.setUint32(28, 8000, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true); s(36, 'data'); d.setUint32(40, silent.length - 44, true); }
 let k = 10;
 const add = (dir, title, artist, mapper, bpm, diffs) => {

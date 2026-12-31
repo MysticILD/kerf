@@ -4,7 +4,7 @@ import { loadMap } from './replay-run.js';
 import { halfJump } from '../src/core/chart.js';
 import { TouchGame, Finger } from '../src/phone/swipes.js';
 
-const R = `${process.env.KERF_MAPS || '/home/user/ref/SimSaber'}/`;
+const R = `${process.env.KERF_MAPS || '../ref/SimSaber'}/`;
 let seed = 7;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd());

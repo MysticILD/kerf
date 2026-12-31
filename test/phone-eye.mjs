@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { openPhone } from './phone.mjs';
 const name = process.argv[2] || 'xyz', sec = +(process.argv[3] || 20), late = +(process.argv[4] || 38);
-const dir = process.env.KERF_WALK || '/home/user/ref/tum';
+const dir = process.env.KERF_WALK || '../ref/tum';
 const m = JSON.parse(readFileSync(`${dir}/${name}.json`));
 writeFileSync('dist/_walk.raw', readFileSync(`${dir}/${name}.raw`));
 writeFileSync('dist/_walk.json', JSON.stringify(m));
