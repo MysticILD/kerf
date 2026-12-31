@@ -27,6 +27,8 @@ button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-o
 .slab { position: fixed; box-sizing: border-box; display: flex; flex-direction: column; background: var(--stone) url(quarry/slab.webp) center / cover; transition: transform .28s cubic-bezier(.3, 0, .2, 1); }
 .phone:not(.tall) .slab { inset: 0 auto 0 0; width: max(56%, min(400px + var(--l), 66%)); padding: 12px 18px calc(10px + var(--b)) calc(20px + var(--l)); border-right: 3px solid #ece5d8; }
 .tall .slab { inset: 0 0 auto 0; height: 68%; padding: calc(12px + var(--t)) 18px 12px; border-bottom: 3px solid #ece5d8; }
+.tall .slab[data-view="ask"], .tall .slab[data-view="pause"], .tall .slab[data-view="results"] { height: auto; padding-bottom: 18px; }
+.phone [data-view="pause"] h1 { font-size: 64px; margin: 4px 0 8px; }
 .phone.out:not(.tall) .slab { transform: translateX(-101%); }
 .phone.out.tall .slab { transform: translateY(-101%); }
 .phone.out .slab { visibility: hidden; transition: transform .28s cubic-bezier(.3, 0, .2, 1), visibility 0s .28s; }

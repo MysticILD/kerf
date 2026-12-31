@@ -760,14 +760,14 @@ export class App {
     this.offer.hide();
     this.sabers.noRays();
     this.waiting = 1.2;
-    this.phone?.back();
+    this.phone?.carryOn();
   }
 
   again() {
     this.state = 'loading';
     this.clearField();
     const { pack } = this.packed;
-    this.phone?.back();
+    this.phone?.carryOn();
     this.begin(pack, pack.info.diffs.find((x) => x.mode === this.diff.mode && x.name === this.diff.name));
   }
 

@@ -188,7 +188,7 @@ export class Screens {
       el('h2', '', app.song.title), el('p', 'dim', diffName(app.diff)),
       el('div', 'lines',
         n('Cut', `${r.cut} of ${r.total}`), n('Longest combo', r.maxCombo), n('Missed', r.miss), n('Wrong way', r.bad),
-        ...(r.swingN ? [n('Before the block', `${(r.pre * 70).toFixed(0)} of 70`), n('After it', `${(r.post * 30).toFixed(0)} of 30`), n('Center', `${r.acc.toFixed(0)} of 15`)] : [])),
+        ...(r.swingN ? [n('Run-up', `${(r.pre * 70).toFixed(0)} of 70`), n('Follow-through', `${(r.post * 30).toFixed(0)} of 30`), n('Center', `${r.acc.toFixed(0)} of 15`)] : [])),
       ...(Math.abs(early) >= 12 ? [el('p', 'dim', `On average you cut ${Math.abs(early)} ms ${early < 0 ? 'before' : 'after'} the beat`)] : []),
       el('nav', 'acts', word('Songs', () => app.leave())));
   }

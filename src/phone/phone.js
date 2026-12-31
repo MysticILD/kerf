@@ -179,7 +179,10 @@ export class Phone {
     const h = this.h = window.innerHeight;
     app.renderer.setPixelRatio(this.sharp);
     app.renderer.setSize(w, h, false);
-    const tall = this.tall = h > w;
+    const tall = h > w;
+    // Turned over, the phone is held anew. It takes a moment until its sensors and its screen agree on that.
+    if (this.tall !== undefined && tall !== this.tall) setTimeout(() => motion.live && motion.centre(), 350);
+    this.tall = tall;
     const cam = app.camera;
     cam.aspect = w / h;
     // Between what the phone really covers of the player's sight, about 25 degrees, and what a room needs.
@@ -293,7 +296,7 @@ export class Phone {
   }
 
   // On with it after a pause or a finished song: the way the phone is held now is straight ahead.
-  back() {
+  carryOn() {
     this.motion.centre();
     if (S.follow && this.asked) this.eye.open();
     this.stayAwake();

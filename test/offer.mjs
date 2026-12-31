@@ -26,6 +26,6 @@ await page.evaluate((S) => {
 await page.waitForFunction('kerf.offer.gone > 0 || kerf.state !== "menu"', { timeout: 20000 }).catch(() => {});
 await page.screenshot({ path: 'shots/vr-menu-cut.png' });
 const playing = await page.waitForFunction('kerf.state === "playing" || kerf.message', { timeout: 25000 }).then(() => true, () => false);
-console.log(playing, await page.evaluate(() => JSON.stringify({ state: kerf.state, msg: kerf.message, watching: kerf.watching, pulses: pulses.length })));
+console.log(playing, await page.evaluate(() => JSON.stringify({ state: kerf.state, msg: kerf.message, watching: kerf.watching, load: kerf.load, gone: kerf.offer.gone, act: !!kerf.offer.act, pulses: pulses.length })));
 const err = log.filter((l) => !/404/.test(l)); if (err.length) console.log(err.slice(0, 6).join('\n').slice(0, 1500));
 await close();

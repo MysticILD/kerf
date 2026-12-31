@@ -1,0 +1,70 @@
+// The menu by touch, and the ways a phone can say no: starts by slicing the block, plays with two fingers at once,
+// turns the phone over in the middle of a song, refuses the sensors and the camera.
+import { openPhone, SIZES } from './phone.mjs';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let bad = 0;
+const ok = (what, v, more = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'BAD ', what, more); };
+async function start(opt = {}) {
+  const p = await openPhone('tall', { scale: 1, before: `
+    window.sent = []; navigator.vibrate = (ms) => { window.sent.push(ms); return true; };
+    window.DeviceOrientationEvent.requestPermission = async () => '${opt.no ? 'denied' : 'granted'}';
+    navigator.mediaDevices.getUserMedia = async () => { window.camAsked = (window.camAsked || 0) + 1; ${opt.eye ? "const c = document.createElement('canvas'); c.width = 320; c.height = 240; const g = c.getContext('2d'); setInterval(() => { g.fillStyle = '#888'; g.fillRect(0, 0, 320, 240); }, 40); return window.stream = c.captureStream(30);" : "throw new DOMException('no', 'NotAllowedError');"} };` });
+  await p.page.evaluate(() => { kerf.renderer.setPixelRatio(0.3); setInterval(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 5, beta: 70, gamma: 0 })), 16); return kerf.stage.place.ready; });
+  await p.page.waitForFunction('kerf.list.length >= 3');
+  await wait(400);
+  return p;
+}
+const T = (page, type, pts) => page.evaluate((type, pts) => {
+  const el = document.getElementById('view');
+  const ts = pts.map(([id, x, y]) => new Touch({ identifier: id, target: el, clientX: x, clientY: y }));
+  const e = new TouchEvent(type, { changedTouches: ts, touches: ts, bubbles: true, cancelable: true }); el.dispatchEvent(e); return e.defaultPrevented;
+}, type, pts);
+const part = process.argv[2] || '12';
+const block = (page) => page.evaluate(() => { const o = {}; kerf.phone.point(...kerf.offer.block.pos, o); return [o.x, o.y]; });
+if (part.includes('1')) {
+  const { page, log, close } = await start({ eye: true });
+  await page.tap('.song:nth-child(3)'); ok('a tap picks a song', await page.evaluate(() => kerf.song === kerf.list[2]));
+  await page.tap('.diffs .word:last-child'); ok('and how hard', await page.evaluate(() => kerf.diff.name === 'ExpertPlus'));
+  const [x, y] = await block(page);
+  await T(page, 'touchstart', [[1, x - 90, y - 60]]);
+  for (let i = 0; i < 9; i++) { await T(page, 'touchmove', [[1, x - 90 + i * 22, y - 60 + i * 15]]); await wait(8); }
+  await T(page, 'touchend', [[1, x + 90, y + 60]]);
+  ok('a swipe through the block starts it', await page.evaluate(() => kerf.offer.gone > 0 || kerf.phone.screens.asking || kerf.load));
+  ok('with a knock', await page.evaluate(() => sent.length > 0));
+  await page.waitForFunction('kerf.phone.screens.asking', { timeout: 15000 }); await wait(200);
+  await page.tap('.acts .word:first-child');
+  await page.waitForFunction('kerf.state === "playing"', { timeout: 20000 });
+  ok('camera on', await page.evaluate(() => kerf.phone.eye.on && kerf.settings.follow));
+  await wait(300);
+  ok('touches stay off the page', await T(page, 'touchstart', [[2, 100, 500], [3, 300, 500]]));
+  await wait(200);
+  ok('two fingers', await page.evaluate(() => kerf.phone.fingers.size === 2 && kerf.game.fingers.length === 2));
+  await T(page, 'touchend', [[2, 100, 500], [3, 300, 500]]);
+  await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 1, isMobile: true, hasTouch: true, isLandscape: true }); await wait(500);
+  ok('turned over, still playing', await page.evaluate(() => kerf.state === 'playing' && !kerf.phone.tall && kerf.camera.aspect > 2));
+  await page.tap('.ingame .word:last-child');
+  ok('Center', await page.evaluate(() => kerf.state === 'playing'));
+  await page.tap('.ingame .word:first-child'); await wait(1000);
+  ok('Pause', await page.evaluate(() => kerf.state === 'paused' && !document.body.classList.contains('out')));
+  await page.evaluate(() => { kerf.t0 = kerf.t; kerf.takeOffer(); }); await page.waitForFunction('kerf.state === "playing" && kerf.t > kerf.t0', { timeout: 15000 }).catch(() => {});
+  ok('Resume', await page.evaluate(() => kerf.state === 'playing' && kerf.t > kerf.t0));
+  await page.evaluate(() => kerf.pause()); await wait(400);
+  await page.evaluate(() => [...document.querySelectorAll('.acts .word')].pop().click()); await page.waitForFunction('kerf.state === "menu"', { timeout: 5000 }).catch(() => {});
+  ok('back to the songs, camera off', await page.evaluate(() => kerf.state === 'menu' && !kerf.phone.eye.on && stream.getTracks().every((t) => t.readyState === 'ended')));
+  const err = log.filter((l) => !/404/.test(l)); ok('no errors', !err.length, err.slice(0, 3).join('\n').slice(0, 900));
+  await close();
+}
+if (part.includes('2')) {
+  const { page, log, close } = await start({ no: true });
+  await page.evaluate(() => { kerf.play(); });
+  await page.waitForFunction('kerf.phone.screens.asking'); await wait(200);
+  await page.tap('.acts .word:first-child'); await wait(300);
+  ok('sensors refused: says so', await page.evaluate(() => /motion sensors/.test(document.querySelector('.slab').textContent) && document.querySelectorAll('.acts .word').length === 1));
+  if (process.env.SHOT) await page.screenshot({ path: 'shots/p-no.png' });
+  await page.tap('.acts .word'); await page.waitForFunction('kerf.state === "playing"', { timeout: 20000 }); await wait(500);
+  ok('and plays with a still view, camera refused', await page.evaluate(() => kerf.phone.head === null && !kerf.phone.motion.live && kerf.settings.follow === false));
+  const err = log.filter((l) => !/404/.test(l)); ok('no errors', !err.length, err.slice(0, 3).join('\n').slice(0, 900));
+  await close();
+}
+void SIZES;
+process.exit(bad ? 1 : 0);

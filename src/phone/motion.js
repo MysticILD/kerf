@@ -35,6 +35,10 @@ export class Motion {
     this.rate = new THREE.Vector3(); // how it turns, in its own axes, rad/s
     this.at = -1;
     this.past = []; // [ms, quaternion], for pictures that arrive late
+    // Quarter turns between what the browser says and what is upright: `over` when it counts the other way round,
+    // `side` when the page stays upright while the phone lies, because its rotation is locked.
+    this.over = 0;
+    this.side = 0;
     this.home = { yaw: 0, tilt: 0, p: new THREE.Vector3(), q: new THREE.Quaternion() };
     this.lean = new THREE.Vector2(); // where the middle of the tilting has drifted to, rad
     this.calm = new THREE.Quaternion(); // the screen in the room without the hand's shaking
@@ -57,7 +61,7 @@ export class Motion {
   turn(e) {
     if (e.alpha === null || e.beta === null) return;
     E.set(e.beta * RAD, e.alpha * RAD, -e.gamma * RAD, 'YXZ');
-    q0.setFromEuler(E).multiply(TILT).multiply(q1.setFromAxisAngle(Z, -screenAngle()));
+    q0.setFromEuler(E).multiply(TILT).multiply(q1.setFromAxisAngle(Z, this.over - screenAngle()));
     const t = e.timeStamp;
     const dt = (t - this.at) / 1000;
     if (this.at > 0 && dt > 0.002 && dt < 0.1) {
@@ -89,14 +93,25 @@ export class Motion {
 
   /** The way the phone is held now becomes straight ahead. */
   centre() {
-    v.set(0, 0, -1).applyQuaternion(this.q);
+    // Which way is up on the screen? It has to be up in the hall as well.
+    v.set(0, 1, 0).applyQuaternion(q0.copy(this.q).multiply(q1.setFromAxisAngle(Z, this.side)).invert());
+    const off = Math.hypot(v.x, v.y) > 0.35 ? -Math.round(Math.atan2(v.x, v.y) / (Math.PI / 2)) : 0;
+    if (Math.abs(off) === 2) {
+      this.over = this.over ? 0 : Math.PI;
+      q1.setFromAxisAngle(Z, Math.PI);
+      this.q.multiply(q1);
+      this.past.length = 0;
+    } else this.side = (this.side + off * (Math.PI / 2)) % (2 * Math.PI);
+    q0.copy(this.q).multiply(q1.setFromAxisAngle(Z, this.side));
+    v.set(0, 0, -1).applyQuaternion(q0);
     const flat = Math.hypot(v.x, v.z);
     // Held flat, "ahead" is where the top of the screen points.
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.q);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(q0);
     this.home.yaw = flat > 0.35 ? Math.atan2(-v.x, -v.z) : Math.atan2(-up.x * Math.sign(-v.y), -up.z * Math.sign(-v.y));
     this.home.tilt = clamp(Math.asin(clamp(v.y, -1, 1)), -80 * RAD, 60 * RAD);
     this.home.p.copy(this.seen.p);
-    this.home.q.copy(this.q);
+    this.home.q.copy(q0);
+    this.calm.copy(q0);
     this.lean.set(0, 0);
   }
 
@@ -121,6 +136,7 @@ export class Motion {
       const ahead = clamp((ms - this.at) / 1000 + AHEAD, 0, 0.05) * Math.min(1, fast / 0.6);
       const a = fast * ahead;
       if (a > 1e-5) q0.multiply(q1.setFromAxisAngle(v.copy(this.rate).normalize(), a));
+      q0.multiply(q1.setFromAxisAngle(Z, this.side));
       // A hand always shakes a little. The slower it turns, the more of that is held back.
       const gap = 2 * Math.acos(Math.min(1, Math.abs(this.calm.dot(q0))));
       if (gap > 0.5) this.calm.copy(q0); else this.calm.slerp(q0, 1 - Math.exp(-dt * 2 * Math.PI * (2.5 + 9 * fast)));
