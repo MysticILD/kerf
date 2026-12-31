@@ -103,3 +103,18 @@ button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-o
 .playing.phone .ingame { display: flex; }
 .phone .ingame [hidden] { display: none; }
 .phone .ingame button { pointer-events: auto; padding: 12px; }
+
+/* Where the player stands on the track, and where the next wall is */
+.rail { position: fixed; z-index: 1; height: 6px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; pointer-events: none; }
+.rail[hidden] { display: none; }
+.rail i { background: #e02a1a; opacity: 0; box-shadow: 0 0 0 0 #0000; }
+.rail::before { content: ""; position: absolute; inset: 2px 0; background: #fff; opacity: 0.32; }
+.rail b { position: absolute; top: -5px; width: 17%; height: 16px; margin-left: -8.5%; background: #fff; transition: left 0.13s cubic-bezier(0.2, 0.9, 0.3, 1.25), height 0.1s, top 0.1s; }
+.rail b.low { height: 5px; top: 1px; }
+.rail b.hit { background: #e02a1a; }
+.rail span { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; color: #fff; font: 800 30px/1 "Sofia Sans Extra Condensed", sans-serif; }
+.rail.try { position: relative; height: 14px; margin: 34px 0 40px; }
+.rail.try::before { inset: 5px 0; background: var(--ink); opacity: 0.45; }
+.rail.try b { top: -16px; height: 46px; background: var(--ink); }
+.rail.try b.low { height: 16px; top: 14px; }
+.say2.task { font: 800 40px/1 "Sofia Sans Extra Condensed", sans-serif; padding: 14px 0 0; }
