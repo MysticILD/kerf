@@ -88,7 +88,12 @@ export class App {
     this.now = 0;
     this.show('songs');
     if (!this.phone) this.bindPage(canvas);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.gone() : this.back()));
+    // Safari may keep the whole page for later and bring it back from there.
+    window.addEventListener('pagehide', () => this.gone());
+    window.addEventListener('pageshow', (e) => { if (e.persisted) this.back(); });
+    this.trips = 0; // how often the page was left
+    this.keepPicture(canvas);
     this.resize();
     window.addEventListener('resize', () => this.resize());
     // One bad frame must not stop the picture for good: inside a headset that looks like a crash.
@@ -335,6 +340,9 @@ export class App {
     } else { this.sabers.noRays(); if (this.state !== 'paused') { this.sabers.hide(0); this.sabers.hide(1); } }
     if (this.view === 'sync' && this.state === 'menu') this.syncFrame();
     if (this.waiting) {
+      // The song doesn't start before the sound is really there. If it doesn't come, another tap may bring it.
+      if (this.audio.asleep) { this.late = (this.late || 0) + dt; if (this.late > 2.5) { this.late = 0; this.hold(); } return; }
+      this.late = 0;
       this.waiting -= dt;
       if (this.waiting <= 0) this.go();
     }
@@ -531,9 +539,9 @@ export class App {
 
   // ---- playing ----
 
-  async play({ watch = false } = {}) {
+  async play({ watch = false, again = false } = {}) {
     if (this.load) return;
-    const { song, diff } = this;
+    const { song, diff, trips } = this;
     const say = (text, part = null) => { this.load = { text, part }; this.panel.refresh(); };
     try {
       say('Loading');
@@ -565,6 +573,11 @@ export class App {
       this.begin(pack, d);
     } catch (e) {
       this.load = null;
+      // Phones cut a download off when the page is left. That is no reason to bother anybody.
+      if (this.phone && this.trips > trips && !again) {
+        while (document.hidden) await new Promise((r) => setTimeout(r, 200));
+        if (this.song === song && this.diff === diff && this.state === 'menu') { this.play({ watch, again: true }); return; }
+      }
       this.message = e.message;
       this.list = [];
       this.retry = () => this.fetchList();
@@ -592,7 +605,12 @@ export class App {
     // Draw one frame with everything in it, so no shader is built in the middle of a song.
     this.warm();
     this.stats.frames = 0;
-    this.go();
+    // Left while the song was loading: it starts when the player is back, not in a pocket.
+    if (this.phone && (document.hidden || this.audio.asleep)) {
+      this.t = this.from;
+      this.hud.show(true);
+      this.hold();
+    } else this.go();
   }
 
   warm() {
@@ -622,6 +640,7 @@ export class App {
 
   play1(now, dt) {
     const { game, audio } = this;
+    if (this.phone && audio.stalled(performance.now())) { this.pause(); audio.rest(); return; }
     let t = audio.songTime(now);
     if (t < this.t) t = Math.max(this.t, t); // the clock may only move forward
     this.t = t;
@@ -745,6 +764,64 @@ export class App {
       this.buzz(1, 0.35, 45);
       this.debris.sparks([C.x, C.y, C.z - 0.2], [0, 1, 0], [1, 0, 0], 4, 4, 2, this.now % 3600);
     }
+  }
+
+  // Out of sight: another tab, another app, a locked screen. Whatever was running stops where it is.
+  gone() {
+    this.trips++;
+    this.pause();
+    if (this.waiting) this.hold();
+    if (!this.phone) return;
+    this.audio.rest();
+    this.phone.drop();
+    if (this.state === 'menu' && this.view === 'sync') this.show('settings');
+  }
+
+  back() {
+    if (!this.phone) return;
+    window.scrollTo(0, 0);
+    this.phone.resize();
+    if (this.message && this.retry && this.state === 'menu') this.retry();
+    if (this.lost) this.rescue();
+    this.panel.refresh();
+  }
+
+  // Phones also take the graphics away from pages nobody looks at, and give them back later, or not.
+  keepPicture(canvas) {
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+      this.pause();
+      if (!document.hidden) this.rescue();
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.lost = false;
+      // What was painted once at the start has to be painted again.
+      const { look } = this;
+      this.look = null;
+      this.setLook(look);
+      this.resize();
+    });
+  }
+
+  rescue() {
+    clearTimeout(this.saving);
+    this.saving = setTimeout(() => {
+      if (!this.lost || document.hidden) return;
+      let last = 0;
+      try { last = +sessionStorage.getItem('kerf.reload') || 0; sessionStorage.setItem('kerf.reload', Date.now()); } catch { /* private window */ }
+      if (Date.now() - last > 60000) window.location.reload();
+    }, 3000);
+  }
+
+  // Back to the pause screen, before or instead of going on.
+  hold() {
+    this.waiting = 0;
+    this.load = null;
+    this.state = 'paused';
+    document.body.classList.remove('playing');
+    this.panel.visible = true;
+    this.show('pause');
   }
 
   pause() {

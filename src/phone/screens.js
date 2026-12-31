@@ -34,8 +34,9 @@ export class Screens {
   // The part of the screen that the slab leaves free, in pixels.
   free() {
     const r = this.slab.getBoundingClientRect();
-    const { w, h } = this.phone;
-    return this.phone.tall ? { x: 0, y: r.bottom, w, h: h - r.bottom } : { x: r.right, y: 0, w: w - r.right, h };
+    const { w, h, edge, left, top } = this.phone;
+    const x = r.right - left, y = r.bottom - top;
+    return this.phone.tall ? { x: 0, y, w, h: h - y - edge.bottom / 2 } : { x, y: 0, w: w - x - edge.right, h: h - edge.bottom / 2 };
   }
 
   paint() {

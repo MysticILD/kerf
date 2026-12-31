@@ -78,11 +78,11 @@ export class Phone {
       f.px = []; f.py = []; f.pt = [];
       this.fingers.set(t.identifier, f);
       this.paintFinger(f, t.clientX);
-      this.touch(f, t.clientX, t.clientY, ms);
+      this.touch(f, t.clientX - this.left, t.clientY - this.top, ms);
     }), o);
     el.addEventListener('touchmove', (e) => each(e, (t, ms) => {
       const f = this.fingers.get(t.identifier);
-      if (f) this.touch(f, t.clientX, t.clientY, ms);
+      if (f) this.touch(f, t.clientX - this.left, t.clientY - this.top, ms);
     }), o);
     const up = (e) => each(e, (t, ms) => {
       const f = this.fingers.get(t.identifier);
@@ -187,15 +187,27 @@ export class Phone {
   // where on the glass the middle of the field and the end of the track are.
   resize() {
     const { app, motion } = this;
-    const w = this.w = window.innerWidth;
-    const h = this.h = window.innerHeight;
+    // As large as the picture is on the page. What the window says can be another size, an old one after turning
+    // the phone, or the one it had before it was laid down.
+    const r = this.canvas.getBoundingClientRect();
+    const w = this.w = Math.round(r.width) || window.innerWidth;
+    const h = this.h = Math.round(r.height) || window.innerHeight;
+    this.left = r.left;
+    this.top = r.top;
+    const edge = this.edge = insets();
+    // Where Safari's bar lies over the page without telling it
+    const v = window.visualViewport;
+    const typing = document.activeElement?.tagName === 'INPUT';
+    this.covered = v && !typing && Math.abs(v.scale - 1) < 0.02 ? Math.max(0, Math.round(r.bottom - v.offsetTop - v.height)) : 0;
+    edge.bottom = Math.max(edge.bottom, this.covered);
+    document.body.style.setProperty('--covered', `${this.covered}px`);
     app.renderer.setPixelRatio(this.sharp);
     app.renderer.setSize(w, h, false);
     const tall = h > w;
     // Turned over, the phone is held anew. It takes a moment until its sensors and its screen agree on that.
     if (this.tall !== undefined && tall !== this.tall) setTimeout(() => motion.live && motion.centre(), 350);
     this.tall = tall;
-    Object.assign(this, layout(w, h, insets()));
+    Object.assign(this, layout(w, h, edge));
     app.notes.size = app.debris.size.value = FIT.size;
     for (const g of [app.walls.mesh, app.arcs]) this.fit(g);
     document.body.classList.toggle('tall', tall);
@@ -205,6 +217,20 @@ export class Phone {
     this.numbers();
     this.in = seen;
     this.idle.set = false;
+  }
+
+  // An iPhone changes the size of a page late, in steps, and sometimes without a word. So it's looked at all the time.
+  watch() {
+    const r = this.canvas.getBoundingClientRect();
+    let same = Math.abs(r.width - this.w) < 1 && Math.abs(r.height - this.h) < 1 && Math.abs(r.left - this.left) < 1 && Math.abs(r.top - this.top) < 1;
+    this.beat = (this.beat || 0) + 1;
+    if (same && this.beat % 20 === 0) {
+      const n = insets();
+      same = n.left === this.edge.left && n.right === this.edge.right && n.top === this.edge.top && (this.covered || n.bottom === this.edge.bottom);
+      const v = window.visualViewport;
+      if (v && document.activeElement?.tagName !== 'INPUT' && Math.abs(v.scale - 1) < 0.02 && Math.abs(Math.max(0, r.bottom - v.offsetTop - v.height) - this.covered) > 1) same = false;
+    }
+    if (!same) this.resize();
   }
 
   // Walls and arcs are drawn from the chart's own measures; this moves them where the blocks are.
@@ -239,7 +265,7 @@ export class Phone {
     const { w, h, focal, eye3: e } = this;
     const far = 7.5;
     const k = far / focal;
-    const n = insets();
+    const n = this.edge;
     const at = (x, y, px) => [e.x + (x - this.cx) * k, e.y - (y - this.cy) * k, e.z - far, 0, px * k];
     if (this.tall) {
       const y = Math.max(n.top, 8) + 92;
@@ -257,6 +283,7 @@ export class Phone {
   /** Sets the camera. now in ms on the page's clock. */
   camera(now, dt) {
     const { app, motion } = this;
+    this.watch();
     const cam = app.camera;
     const ms = performance.now();
     // A swipe jolts the phone. That is not somebody looking around.
@@ -363,6 +390,14 @@ export class Phone {
     this.eye.close();
     this.lock?.release().catch(() => {});
     this.lock = null;
+  }
+
+  // The page is out of sight: no finger stays down and no camera stays on.
+  drop() {
+    for (const f of this.fingers.values()) f.down = false;
+    this.fingers.clear();
+    this.gone = [];
+    this.rest();
   }
 
   centre() { this.motion.centre(); this.buzz(12); }

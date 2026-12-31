@@ -11,6 +11,7 @@ export class Audio {
     this.latencies = [];
     this.latency = 0;
     this.userOffset = 0;
+    this.asleep = false; // the page was out of sight, or the sound was taken away
     this.startAt = 0;
     this.hits = {};
     this.volume = { music: 0.8, hits: 0.7 };
@@ -18,21 +19,63 @@ export class Audio {
 
   // Must be called from a press, or browsers keep the sound off.
   async wake() {
-    if (!this.ctx) {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
-      this.music = this.ctx.createGain();
-      this.fx = this.ctx.createGain();
-      this.out = this.ctx.createDynamicsCompressor();
-      this.out.threshold.value = -4;
-      this.out.ratio.value = 12;
-      this.out.attack.value = 0.002;
-      this.out.release.value = 0.08;
-      this.music.connect(this.ctx.destination);
-      this.fx.connect(this.out).connect(this.ctx.destination);
-      this.makeSounds();
-      this.setVolume(this.volume.music, this.volume.hits);
-    }
-    if (this.ctx.state !== 'running') await this.ctx.resume();
+    if (this.asleep) await this.revive();
+    if (!this.ctx) this.build();
+    // On an iPhone the answer to this may never come, and nothing should wait for it forever.
+    if (this.ctx.state !== 'running') await Promise.race([this.ctx.resume(), new Promise((r) => setTimeout(r, 1000))]);
+  }
+
+  build() {
+    this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+    this.music = this.ctx.createGain();
+    this.fx = this.ctx.createGain();
+    this.out = this.ctx.createDynamicsCompressor();
+    this.out.threshold.value = -4;
+    this.out.ratio.value = 12;
+    this.out.attack.value = 0.002;
+    this.out.release.value = 0.08;
+    this.music.connect(this.ctx.destination);
+    this.fx.connect(this.out).connect(this.ctx.destination);
+    if (!this.hits.cut) this.makeSounds();
+    this.setVolume(this.volume.music, this.volume.hits);
+    this.offset = null;
+    this.moved = null;
+  }
+
+  // The page is about to be out of sight. An iPhone takes the sound away then, and afterwards the old clock often
+  // stands still for good, whatever it says about itself. So it isn't trusted again.
+  rest() {
+    this.stop();
+    if (!this.ctx) return;
+    this.asleep = true;
+    this.ctx.suspend().catch(() => {});
+  }
+
+  // A new clock instead of the old one. Browsers only let one start in a tap, so this may take more than one try:
+  // asleep stays true until the clock was seen moving.
+  revive() {
+    const old = this.ctx;
+    this.ctx = null;
+    this.build();
+    old?.close().catch(() => {});
+    const { ctx } = this;
+    ctx.resume().catch(() => {});
+    return new Promise((done) => {
+      let tries = 0;
+      const look = () => {
+        if (ctx !== this.ctx) done();
+        else if (ctx.state === 'running' && ctx.currentTime > 0) { this.asleep = false; done(); } else if (++tries > 40) done();
+        else setTimeout(look, 25);
+      };
+      look();
+    });
+  }
+
+  // True when the clock of a playing song has stopped by itself, as when a call comes in.
+  stalled(nowMs) {
+    const c = this.ctx.currentTime;
+    if (!this.moved || c !== this.moved.c) { this.moved = { c, at: nowMs, n: 0 }; return false; }
+    return ++this.moved.n > 6 && nowMs - this.moved.at > (this.ctx.state === 'running' ? 900 : 250);
   }
 
   setVolume(music, hits) {
@@ -85,6 +128,7 @@ export class Audio {
     else s.start(when - from, 0);
     this.source = s;
     this.playing = true;
+    this.moved = null;
     this.music.gain.cancelScheduledValues(0);
     this.setVolume(this.volume.music, this.volume.hits);
   }
