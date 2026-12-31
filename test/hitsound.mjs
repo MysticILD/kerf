@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 let bad = 0; const ok = (w, v, m = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'BAD ', w, m); };
 const { page, log, close } = await launch({ width: 400, height: 300 });
 const kinds = await page.evaluate(async () => { const o = {}; await kerf.audio.wake(); for (const k of ['slice', 'snap', 'spark']) { kerf.settings.hit = k; await kerf.loadHit(); const c = kerf.audio.hits.cut; o[k] = [c.length, c[0].buffer.numberOfChannels, +c[0].buffer.duration.toFixed(2)]; } return o; });
-ok('three kinds, five of each, in stereo', Object.values(kinds).every(([n, c]) => n === 5 && c === 2), JSON.stringify(kinds));
+ok('three kinds, ten or five of each, in stereo', Object.values(kinds).every(([n, c]) => (n === 5 || n === 10) && c === 2), JSON.stringify(kinds));
 // Like the ones made for Beat Saber: a swing first, the hit after 185 ms
 const R = 44100, pcm = new Int16Array(R * 0.6); for (let i = 0; i < pcm.length; i++) { const t = i / R - 0.185; pcm[i] = (t < 0 ? 900 * (1 + t / 0.185) : 9000 * Math.exp(-t * 30)) * (Math.random() * 2 - 1); }
 const w = Buffer.alloc(44 + pcm.length * 2); w.write('RIFF', 0); w.writeUInt32LE(36 + pcm.length * 2, 4); w.write('WAVEfmt ', 8); w.writeUInt32LE(16, 16); w.writeUInt16LE(1, 20); w.writeUInt16LE(1, 22); w.writeUInt32LE(R, 24); w.writeUInt32LE(R * 2, 28); w.writeUInt16LE(2, 32); w.writeUInt16LE(16, 34); w.write('data', 36); w.writeUInt32LE(pcm.length * 2, 40); Buffer.from(pcm.buffer).copy(w, 44);

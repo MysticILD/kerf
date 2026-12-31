@@ -33,6 +33,6 @@ if (process.argv.includes('--serve')) {
   console.log(`${out}/kerf.js ${(readFileSync(`${out}/kerf.js`).length / 1024).toFixed(0)} KB`);
   const licences = ['three', 'fflate', '@fontsource/sofia-sans', '@fontsource/sofia-sans-extra-condensed', '@fontsource/big-shoulders-stencil']
     .map((p) => `${p}\n\n${readFileSync(`node_modules/${p}/LICENSE`, 'utf8')}`).join('\n\n----\n\n');
-  const hits = `Hit sounds (hits/)\n\nMade with recordings from the Versilian Community Sample Library by Versilian Studios, https://github.com/sgossner/VCSL, released under CC0 1.0. How: tools/make-hits.py.\n\n----\n\n`;
+  const hits = `Hit sounds (hits/)\n\nMade with recordings from the Versilian Community Sample Library by Versilian Studios, https://github.com/sgossner/VCSL, released under CC0 1.0, and computed noise. How: tools/make-hits.py.\n\n----\n\n`;
   writeFileSync(`${out}/licenses.txt`, hits + licences);
 }

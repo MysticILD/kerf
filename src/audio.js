@@ -168,7 +168,7 @@ export class Audio {
   }
 
   // at: when it should be heard, on the audio clock. until: seconds after that when it makes room for the next.
-  sound(name, { at = 0, gain = 1, pan = 0, rate = 1, until = 0 } = {}) {
+  sound(name, { at = 0, gain = 1, pan = 0, rate = 1, until = 0, fade = 0.025 } = {}) {
     const set = this.hits[name];
     if (!this.ctx || !set) return;
     // Never the same one twice in a row
@@ -190,7 +190,7 @@ export class Audio {
     const begin = Math.max(now, at) - one.lead / rate;
     const late = Math.max(0, now - begin);
     s.start(Math.max(now, begin), Math.min(one.lead, late * rate));
-    if (until) g.gain.setTargetAtTime(0, Math.max(now, at) + until, 0.025);
+    if (until) g.gain.setTargetAtTime(0, Math.max(now, at) + until, fade);
   }
 
   makeSounds() {

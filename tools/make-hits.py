@@ -14,6 +14,7 @@ import sys
 
 import numpy as np
 from scipy import signal
+from scipy.interpolate import PchipInterpolator
 from scipy.io import wavfile
 
 R = 44100
@@ -91,16 +92,6 @@ def mix(*parts):
     return y
 
 
-def softer(x, f, q, db):
-    """Takes db away around f, the part that ears tire of first."""
-    a = 10 ** (-db / 40)
-    w = 2 * np.pi * f / R
-    k = np.sin(w) / 2 / q
-    b = np.array([1 + k * a, -2 * np.cos(w), 1 - k * a])
-    c = np.array([1 + k / a, -2 * np.cos(w), 1 - k / a])
-    return signal.lfilter(b / c[0], c / c[0], x, axis=0)
-
-
 def finish(x, drive, length):
     x = np.tanh(x * drive) / np.tanh(drive)
     x = x[:int(length * R)]
@@ -113,19 +104,53 @@ def finish(x, drive, length):
     return np.tanh(x * 0.9) / 0.9 if np.abs(x).max() > 0.95 else x
 
 
+# Slice is not a hit on something but a short roar: noise in every band at once, wide, with no click at its front.
+# A block that breaks in two sounds like that, a clap or a crack doesn't. What makes it a cut and not static is how
+# each band moves, so that is what is written down here: dB at these times (ms), one line for each band.
+AT = [0, 5, 14, 60, 150, 300, 600]
+ROAR = {
+    (30, 75): [-36, -34, -32, -27, -25, -28, -48],
+    (75, 150): [-30, -23, -18, -16, -21, -29, -48],
+    (150, 300): [-28, -21, -18, -19, -24, -33, -53],
+    (300, 600): [-28, -23, -21, -25, -31, -39, -56],
+    (600, 1200): [-29, -23, -21, -26, -31, -39, -56],
+    (1200, 2400): [-30, -23, -22, -27, -32, -40, -56],
+    (2400, 4800): [-29, -22, -20, -23, -29, -36, -54],
+    (4800, 9600): [-26, -18, -17, -22, -29, -37, -56],
+    (9600, 18000): [-32, -23, -22, -27, -36, -44, -62],
+}
+
+
+def debris(d, length):
+    """Hundreds of splinters: scraps of claps, slapstick and cabasa thrown over each other until they're a texture."""
+    n = int(length * R)
+    y = np.zeros((n, 2))
+    pile = [rec(I + f, 0.12, v) for f in ('Claps/Clap_rr1.wav', 'Claps/Clap_rr5.wav', 'Slapstick/slapstick_rr2.wav', 'Cabasa/Cabasa1_Rub_v2_rr1_Mid.wav') for v in (0.8, 1.25)]
+    for _ in range(int(length * 900)):
+        s = pile[d.integers(len(pile))]
+        a, m = d.integers(0, int(0.09 * R)), int(d.uniform(0.006, 0.02) * R)
+        bit = s[a:a + m] * np.hanning(m)[:, None]
+        at, side = d.integers(0, n - m), d.integers(2)
+        y[at:at + m, side] += bit[:, d.integers(2)] * d.choice([-1, 1]) / (np.sqrt((bit ** 2).mean()) + 1e-3)
+    return y / np.sqrt((y ** 2).mean())
+
+
 def slice_(n):
-    d = np.random.default_rng(40 + n)
-    p = [1, 1.02, 0.98, 1.01, 0.99][n]
-    # Heard hundreds of times in a song, so nothing in it may be sharp: the crack only marks the beat, the noise
-    # stays dark and short, and what's left is mostly the block giving way.
-    crack = cut(rec(I + f'Slapstick/slapstick_rr{n % 3 + 1}.wav', 0.2, 0.8 * p), 'band', [900, 4200], 1)
-    skin = cut(rec(I + f'Claps/Clap_rr{[2, 4, 6, 1, 5][n]}.wav', 0.25, 0.66 * p), 'band', [280, 2400], 1)
-    air = mix((rec(I + f'Hi-Hat Cymbal/HiHat_HitLoose_rr{n % 2 + 1}_Mid.wav', 0.4, 0.9 * p), 0.6), (rec(I + f'Cabasa/Cabasa1_Rub_v2_rr{n % 2 + 1}_Mid.wav', 0.4, 0.55 * p), 0.7))
-    air = cut(fallen(air, 4200 * p, 1000 * p, 0.04, 0.8), 'low', 3800, 2)
-    air = shape(air / np.abs(air).max(), 0.005, 0.036, 0.01)
-    x = mix((shape(crack, 0.0015, 0.018), 0.4), (shape(skin, 0.001, 0.04), 1.3), (air, 0.8), (thump(160 * p, 70, 0.018, 0.038), 0.17))
-    x = room(x, d, 0.06, 2600, 0.3)
-    return finish(softer(x, 3400, 0.8, 6), 1.1, 0.36)
+    d = np.random.default_rng(70 + n)
+    length = 0.6
+    t = np.arange(int(length * R)) * 1000 / R
+    noise = d.normal(size=(len(t), 2))
+    noise = noise * 0.8 + debris(d, length) * 0.6
+    both = d.normal(size=(len(t), 1)) # the bottom is in the middle, or one speaker would cancel the other
+    x = np.zeros_like(noise)
+    for (lo, hi), level in ROAR.items():
+        grain = both + noise * 0.4 if hi <= 300 else noise
+        band = signal.sosfiltfilt(signal.butter(2, [lo, hi], 'band', fs=R, output='sos'), np.pad(grain, ((2000, 2000), (0, 0))), axis=0)[2000:-2000]
+        band /= np.sqrt((band.mean(1) ** 2).mean())
+        curve = PchipInterpolator(AT, level)(t) + d.normal() * 1.2
+        x += band * (10 ** (curve / 20))[:, None]
+    x[:60] *= np.linspace(0, 1, 60)[:, None]
+    return finish(x, 0.6, length)
 
 
 def snap(n):
@@ -159,7 +184,7 @@ def spark(n):
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    for name, make in (('slice', slice_), ('snap', snap), ('spark', spark)):
-        for n in range(5):
+    for name, make, count in (('slice', slice_, 10), ('snap', snap, 5), ('spark', spark, 5)):
+        for n in range(count):
             wavfile.write(os.path.join(OUT, f'{name}{n + 1}.wav'), R, np.round(np.clip(make(n), -1, 1) * 32767).astype(np.int16))
         print(name)

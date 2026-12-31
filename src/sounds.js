@@ -46,9 +46,11 @@ export function hitOf(pair, since, left, busy, dice = Math.random()) {
   const room = Math.min(1, Math.max(0, (Math.min(since, left) - 0.1) / 0.3));
   const crowd = Math.min(1, Math.max(0, (busy - 2.5) / 5));
   return {
-    gain: (pair ? 1.1 : 1) * (0.68 + 0.32 * room) * (1 - 0.25 * crowd),
-    rate: (pair ? 0.95 : 1) * (0.975 + dice * 0.06),
-    until: left < 0.45 ? Math.max(0.05, left * 0.6) : 0,
+    gain: (pair ? 1.1 : 1) * (0.8 + 0.2 * room) * (1 - 0.2 * crowd),
+    rate: (pair ? 0.95 : 1) * (0.94 + dice * 0.13),
+    // It rings out unless another one is coming: then it sinks in time for that, or a fast run would be one long hiss.
+    until: left < 0.6 ? Math.max(0.04, left * 0.45) : 0,
+    fade: Math.max(0.025, Math.min(0.12, left * 0.33)),
   };
 }
 
