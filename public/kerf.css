@@ -18,3 +18,80 @@ button { font: 700 24px "Sofia Sans", sans-serif; padding: 14px 30px; border: 0;
 button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-offset: 4px; }
 #note { color: #a9acb1; }
 .in-vr #bar, .playing #bar { visibility: hidden; }
+
+/* On a phone the menu is painted on a sawn slab that slides in from the edge of the screen. */
+.phone { --ink: #1b1917; --dim: #554e45; --red: #a8160c; --stone: #c9c2b6; --l: env(safe-area-inset-left); --r: env(safe-area-inset-right); --t: env(safe-area-inset-top); --b: env(safe-area-inset-bottom);
+  position: fixed; inset: 0; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+  font: 500 17px/1.3 "Sofia Sans", sans-serif; color: var(--ink); }
+.phone #view { position: fixed; inset: 0; }
+.slab { position: fixed; box-sizing: border-box; display: flex; flex-direction: column; background: var(--stone) url(quarry/slab.webp) center / cover; transition: transform .28s cubic-bezier(.3, 0, .2, 1); }
+.phone:not(.tall) .slab { inset: 0 auto 0 0; width: max(56%, min(400px + var(--l), 66%)); padding: 12px 18px calc(10px + var(--b)) calc(20px + var(--l)); border-right: 3px solid #ece5d8; }
+.tall .slab { inset: 0 0 auto 0; height: 68%; padding: calc(12px + var(--t)) 18px 12px; border-bottom: 3px solid #ece5d8; }
+.phone.out:not(.tall) .slab { transform: translateX(-101%); }
+.phone.out.tall .slab { transform: translateY(-101%); }
+.phone.out .slab { visibility: hidden; transition: transform .28s cubic-bezier(.3, 0, .2, 1), visibility 0s .28s; }
+
+.phone h1, .phone h2, .phone h3, .phone p, .phone nav { margin: 0; }
+.phone h1 { font: 800 40px/.95 "Sofia Sans Extra Condensed"; }
+.phone h2 { font: 800 27px/1 "Sofia Sans Extra Condensed"; margin-top: 10px; }
+.dim { color: var(--dim); }
+.phone button, .slab label.word { font: 800 23px/1 "Sofia Sans Extra Condensed"; color: inherit; background: none; padding: 11px 9px; min-height: 44px; box-sizing: border-box; touch-action: manipulation; }
+.phone button.red, .phone .red { color: var(--red); }
+.phone button.on { background: var(--ink); color: var(--stone); }
+.phone button:active { background: var(--ink); color: var(--stone); }
+.phone button.big { font-size: 27px; background: var(--ink); color: #e6dfd2; padding: 15px 20px; min-height: 56px; }
+.phone button.big:active { background: var(--red); }
+.phone button:disabled { opacity: .45; }
+.phone button:focus-visible { outline: 3px solid #1d5fd0; outline-offset: -3px; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.top .word { margin-right: -9px; }
+.find { flex: 1; min-width: 0; font: 700 18px "Sofia Sans", sans-serif; color: var(--ink); background: #ddd6ca; border: 0; border-radius: 0; padding: 0 12px; height: 44px; -webkit-appearance: none; appearance: none; -webkit-user-select: text; user-select: text; }
+.find::placeholder { color: var(--dim); opacity: 1; }
+.find:focus { outline: 3px solid var(--ink); outline-offset: -3px; }
+.tabs { display: flex; margin: 4px -9px 2px; flex-wrap: wrap; }
+.list, .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 0 -18px; padding: 0 18px; border-top: 2px solid var(--ink); }
+.phone:not(.tall) .list, .phone:not(.tall) .rows { margin-left: calc(-20px - var(--l)); padding-left: calc(20px + var(--l)); }
+.phone button.song { display: flex; align-items: center; gap: 12px; width: calc(100% + 36px); margin: 0 -18px; padding: 7px 18px; text-align: left; touch-action: pan-y; }
+.pic { width: 56px; height: 56px; flex: none; display: block; }
+.names { flex: 1; min-width: 0; font: 500 16px/1.2 "Sofia Sans", sans-serif; }
+.names b { display: block; font: 800 25px/1 "Sofia Sans Extra Condensed"; margin-bottom: 3px; }
+.names span { color: var(--dim); }
+.song.on .names span, .song:active .names span { color: #aaa397; }
+.len { font: 500 16px "Sofia Sans", sans-serif; }
+.foot { border-top: 2px solid var(--ink); margin: 0 -18px; padding: 6px 18px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.foot:empty { display: none; }
+.diffs, .foot .small { display: flex; flex-wrap: wrap; margin: 0 -9px; }
+.diffs small { font: 500 14px "Sofia Sans", sans-serif; margin-left: 5px; }
+.best { padding: 4px 0; }
+.load { flex: 1; padding: 10px 0 6px; }
+.bar { display: block; height: 6px; background: #a39b8e; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: var(--ink); }
+.say { font: 800 27px/1.05 "Sofia Sans Extra Condensed"; padding: 20px 0; }
+.say .word { display: block; margin: 8px -9px; }
+.say2 { font-size: 18px; line-height: 1.35; padding: 10px 0 16px; max-width: 34em; }
+
+.row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-size: 18px; }
+.row .word { margin-right: -9px; }
+.row > .word:first-child, .row > label { margin-left: -9px; }
+.set { display: flex; align-items: center; }
+.set b { min-width: 74px; text-align: center; font: 800 23px "Sofia Sans Extra Condensed"; }
+.phone button.key { width: 48px; font-size: 28px; }
+.row input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 12px; }
+.acts .word:not(.big) { margin-left: -9px; }
+[data-view="ask"] .acts { margin-top: 0; }
+.score { display: flex; align-items: center; gap: 18px; }
+.phone .rank { font: 800 108px/.86 "Big Shoulders Stencil"; }
+.sum { font: 800 46px/1 "Sofia Sans Extra Condensed"; }
+.lines { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; margin: 10px 0; }
+.line { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #8d867b; }
+.ticks { display: flex; gap: 5px; margin: 10px 0; }
+.ticks i { flex: 1; height: 22px; background: #a39b8e; }
+.ticks i.on { background: var(--ink); }
+.phone button.pad { flex: 1; min-height: 110px; background: var(--ink); color: #e6dfd2; font-size: 32px; touch-action: none; }
+
+.ingame { position: fixed; z-index: 2; top: calc(6px + var(--t)); left: calc(6px + var(--l)); right: calc(6px + var(--r)); display: none; justify-content: space-between; color: #fff; pointer-events: none; }
+.playing.phone .ingame { display: flex; }
+.phone .ingame button { pointer-events: auto; padding: 12px; }

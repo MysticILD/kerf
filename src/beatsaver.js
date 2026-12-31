@@ -1,4 +1,4 @@
-// Finding and downloading charts, and keeping the downloaded ones on the headset.
+// Finding and downloading charts, and keeping the downloaded ones on the device.
 import { unzip } from 'fflate';
 import { parseInfo, parseJson, buildChart } from './core/chart.js';
 
@@ -29,7 +29,7 @@ export async function browse(tab, query, page) {
   try {
     r = await fetch(`${API}/search/text/${page}?${p}`);
   } catch {
-    throw new Error("Can't reach Beat Saver. Check the headset's connection.");
+    throw new Error("Can't reach Beat Saver. Check your connection.");
   }
   if (!r.ok) throw new Error(r.status === 429 ? 'Beat Saver is asking for a short break. Try again in a minute.' : `Beat Saver answered with error ${r.status}.`);
   const j = await r.json();
@@ -41,7 +41,7 @@ export async function download(url, onPart) {
   try {
     r = await fetch(url);
   } catch {
-    throw new Error("The download didn't start. Check the headset's connection.");
+    throw new Error("The download didn't start. Check your connection.");
   }
   if (!r.ok) throw new Error(r.status === 404 ? 'This chart was removed from Beat Saver.' : `The download failed with error ${r.status}.`);
   const total = +r.headers.get('content-length') || 0;

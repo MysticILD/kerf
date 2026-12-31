@@ -17,11 +17,13 @@ f('sofia-sans', 'cyrillic-700', 'text-700-cyr');
 
 const opts = { entryPoints: ['src/main.js'], bundle: true, format: 'esm', target: 'es2022', minify: true, outfile: `${out}/kerf.js`, legalComments: 'eof' };
 if (process.argv.includes('--serve')) {
+  await build({ ...opts, entryPoints: ['src/phone/track-worker.js'], format: 'iife', outfile: `${out}/track-worker.js` });
   const c = await context({ ...opts, sourcemap: 'inline', minify: false });
   const s = await c.serve({ servedir: out, port: 8080 });
   console.log(`http://localhost:${s.port}`);
 } else {
   await build(opts);
+  await build({ ...opts, entryPoints: ['src/phone/track-worker.js'], format: 'iife', outfile: `${out}/track-worker.js` });
   console.log(`${out}/kerf.js ${(readFileSync(`${out}/kerf.js`).length / 1024).toFixed(0)} KB`);
   const licences = ['three', 'fflate', '@fontsource/sofia-sans', '@fontsource/sofia-sans-extra-condensed', '@fontsource/big-shoulders-stencil']
     .map((p) => `${p}\n\n${readFileSync(`node_modules/${p}/LICENSE`, 'utf8')}`).join('\n\n----\n\n');

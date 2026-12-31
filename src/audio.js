@@ -1,6 +1,8 @@
 // Music, hit sounds and the song clock everything else follows.
 import { clamp } from './core/vec.js';
 
+const CHIPS = [0.05, 0.71, 0.33, 0.9, 0.18, 0.56, 0.82, 0.27, 0.64, 0.11, 0.47, 0.97, 0.39]; // when and how high the pieces ring
+
 export class Audio {
   constructor() {
     this.ctx = null;
@@ -41,8 +43,11 @@ export class Audio {
     this.fx.gain.value = hits * hits * 1.4;
   }
 
-  decode(bytes) {
-    return this.ctx.decodeAudioData(bytes);
+  async decode(bytes) {
+    try { return await this.ctx.decodeAudioData(bytes); } catch {
+      // Charts carry their songs as Ogg Vorbis, which iPhones can play since iOS 18.4.
+      throw new Error(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints ? 'This song needs iOS 18.4 or newer to play.' : "This chart's song file can't be played.");
+    }
   }
 
   // Call every frame, playing or not. nowMs is on the performance.now() clock.
@@ -176,6 +181,12 @@ export class Audio {
     this.hits.bomb = [make(0.5, (t, s) => (
       Math.sin(2 * Math.PI * (48 + 90 * Math.exp(-t * 14)) * t) * Math.exp(-t * 7) + band(s, noise(), 420, 0.8) * Math.exp(-t * 11)
     ))];
+    // Small speakers swallow the body of a knock, so on a phone the glass is heard breaking on top of it.
+    this.hits.glass = [0, 1, 2].map((n) => make(0.13, (t, s) => {
+      let x = noise() * Math.exp(-t * 700) * 1.4 + band(s, noise(), 7000, 2.5) * Math.exp(-t * 80) * 0.5;
+      for (let i = 0; i < 6; i++) { const at = CHIPS[(i * 5 + n * 7) % 13] * 0.03; if (t > at) x += Math.sin(2 * Math.PI * (2300 + 610 * CHIPS[(i + n * 3) % 13] * 7) * (t - at)) * Math.exp(-(t - at) * (60 + i * 14)) * 0.34; }
+      return x;
+    }));
     this.hits.tap = [make(0.03, (t) => Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-t * 220))];
     this.hits.tick = [make(0.05, (t) => (Math.sin(2 * Math.PI * 1900 * t) + 0.5 * noise()) * Math.exp(-t * 160))];
   }

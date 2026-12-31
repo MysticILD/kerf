@@ -32,7 +32,7 @@ const LIGHT = /* glsl */ `
 async function pictures() {
   const load = async (name, space) => {
     const b = await (await fetch(`quarry/${name}`)).blob();
-    return createImageBitmap(b, { colorSpaceConversion: space, premultiplyAlpha: 'none', imageOrientation: 'none' });
+    return createImageBitmap(b, { colorSpaceConversion: space, premultiplyAlpha: 'none' });
   };
   const [sheet, stone] = await Promise.all([load('light.webp', 'none'), load('stone.webp', 'none')]);
   const c = document.createElement('canvas');

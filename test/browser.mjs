@@ -28,7 +28,7 @@ export function zipMap(dir) {
   return zipSync(files);
 }
 
-export async function launch({ width = 1440, height = 900, xr = false, fps = 0 } = {}) {
+export async function launch({ width = 1440, height = 900, xr = false, fps = 0, phone = null } = {}) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
   const server = http.createServer((q, r) => {
     const p = join('dist', q.url === '/' ? 'index.html' : q.url.split('?')[0]);
@@ -43,6 +43,11 @@ export async function launch({ width = 1440, height = 900, xr = false, fps = 0 }
     defaultViewport: { width, height },
   });
   const page = await browser.newPage();
+  if (phone) {
+    await page.setUserAgent(phone.ua);
+    await page.setViewport({ width, height, deviceScaleFactor: phone.scale, isMobile: true, hasTouch: true, isLandscape: width > height });
+    if (phone.before) await page.evaluateOnNewDocument(phone.before);
+  }
   const log = [];
   page.on('console', (m) => log.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => log.push(`ERROR: ${e.stack || e.message}`));

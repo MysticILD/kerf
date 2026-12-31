@@ -65,14 +65,16 @@ export class Offer {
     B.c = vr ? app.pointer.hand : 1;
     const s = B.c ? 1 : -1;
     const t = app.now;
-    if (vr) { B.pos[0] = 0.8 * s; B.pos[1] = Math.max(0.75, app.head[1] * 0.66) + Math.sin(t * 1.3) * 0.012; B.pos[2] = -1.05; }
+    if (app.phone) app.phone.offerSpot(B, t);
+    else if (vr) { B.pos[0] = 0.8 * s; B.pos[1] = Math.max(0.75, app.head[1] * 0.66) + Math.sin(t * 1.3) * 0.012; B.pos[2] = -1.05; }
     else { B.pos[0] = 1.98; B.pos[1] = 1.16 + Math.sin(t * 1.3) * 0.012; B.pos[2] = -2.2; }
-    E.set(vr ? -0.35 : 0.06, -Math.atan2(B.pos[0], -B.pos[2]) * (vr ? 0.9 : 0.55) + Math.sin(t * 0.7) * 0.05, 0, 'YXZ');
+    if (app.phone) E.set(0.1, -0.22 + Math.sin(t * 0.7) * 0.05, 0, 'YXZ');
+    else E.set(vr ? -0.35 : 0.06, -Math.atan2(B.pos[0], -B.pos[2]) * (vr ? 0.9 : 0.55) + Math.sin(t * 0.7) * 0.05, 0, 'YXZ');
     Q.setFromEuler(E);
     B.rot[0] = Q.x; B.rot[1] = Q.y; B.rot[2] = Q.z; B.rot[3] = Q.w;
     this.sphere.center.set(...B.pos);
-    this.word.position.set(B.pos[0], B.pos[1] + (vr ? 0.36 : -0.36), B.pos[2]);
-    this.word.quaternion.copy(Q);
+    this.word.position.set(B.pos[0], B.pos[1] + (vr ? 0.36 : app.phone ? -0.42 : -0.36), B.pos[2]);
+    if (app.phone) this.word.quaternion.identity(); else this.word.quaternion.copy(Q);
     let cut = null;
     for (let i = 0; i < 2; i++) {
       const p = app.poses[i], w = this.was[i];

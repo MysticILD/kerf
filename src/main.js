@@ -9,6 +9,7 @@ async function start() {
   const app = new App($('view'));
   window.kerf = app;
 
+  if (app.phone) { $('bar').remove(); return; }
   const vr = $('vr');
   const ok = navigator.xr && (await navigator.xr.isSessionSupported('immersive-vr').catch(() => false));
   if (ok) {

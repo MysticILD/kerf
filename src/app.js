@@ -15,6 +15,8 @@ import { Panel } from './ui/panel.js';
 import * as screens from './ui/screens.js';
 import { Offer } from './ui/offer.js';
 import { settings as S, save, DEFAULTS, record } from './settings.js';
+import { Phone, isPhone } from './phone/phone.js';
+import { TOUCH } from './phone/screens.js';
 import { browse, download, Pack, shelf, coverFromPack } from './beatsaver.js';
 
 const RAY = new THREE.Ray();
@@ -50,8 +52,10 @@ export class App {
     this.sabers = new Sabers(this.scene);
     this.hud = new Hud(this.scene);
     this.panel = new Panel(this.scene, this.renderer);
-    this.panel.setStone('quarry/stone.webp').catch(() => { /* plain stone will do */ });
+    if (!isPhone()) this.panel.setStone('quarry/stone.webp').catch(() => { /* plain stone will do */ });
     this.offer = new Offer(this.scene);
+    this.phone = isPhone() ? new Phone(this, canvas) : null;
+    if (this.phone) this.panel = this.phone.panel;
     this.setLook();
 
     this.head = new Float64Array([0, 1.7, 0]);
@@ -82,7 +86,8 @@ export class App {
     this.t = 0;
     this.now = 0;
     this.show('songs');
-    this.bindPage(canvas);
+    if (!this.phone) this.bindPage(canvas);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
     this.resize();
     window.addEventListener('resize', () => this.resize());
     // One bad frame must not stop the picture for good: inside a headset that looks like a crash.
@@ -105,6 +110,7 @@ export class App {
     const w = window.innerWidth;
     const h = window.innerHeight;
     if (this.renderer.xr.isPresenting) return;
+    if (this.phone) { this.phone.resize(); return; }
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     // Keep the whole board in view on narrow windows.
@@ -141,7 +147,6 @@ export class App {
       else if (e.key.length === 1) this.key(e.key);
       if (e.key === ' ') e.preventDefault();
     });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
   }
 
   wheel(d) {
@@ -209,6 +214,7 @@ export class App {
     this.last = now;
     this.now = now / 1000;
     this.audio.tick(began);
+    this.phone?.camera(now, dt);
 
     if (frame && this.session) this.readHands(frame);
     if (this.state === 'playing') this.play1(now, dt);
@@ -218,7 +224,7 @@ export class App {
     U.time.value = this.now % 3600;
     this.debris.frame(this.now % 3600);
     this.stage.frame(this.t, dt);
-    if (!frame) this.flatCamera();
+    if (!frame && !this.phone) this.flatCamera();
     this.panel.draw();
     const js = performance.now() - began;
     this.renderer.render(this.scene, this.camera);
@@ -376,6 +382,7 @@ export class App {
   }
 
   buzz(hand, strength, ms) {
+    if (this.phone) { if (strength > 0.5) this.phone.buzz(ms > 200 ? 60 : ms > 120 ? 30 : ms < 50 ? 6 : 12); return; }
     const g = this.sources[hand]?.gamepad;
     const k = strength * S.buzz;
     if (!g || k <= 0 || !this.session) return;
@@ -457,7 +464,7 @@ export class App {
 
   setDiff(d) { this.diff = d; this.wanted = d.name; this.panel.refresh(); }
   async forget(s) { await shelf.remove(s.hash); this.song = null; this.diff = null; this.fetchList(); }
-  get canPlay() { return !!this.session || this.vrReady; }
+  get canPlay() { return !!this.session || this.vrReady || !!this.phone; }
 
   changed(key) {
     save();
@@ -529,7 +536,8 @@ export class App {
     const say = (text, part = null) => { this.load = { text, part }; this.panel.refresh(); };
     try {
       say('Loading');
-      if (!watch && !this.session) await this.enter();
+      if (this.phone) await this.phone.ready();
+      else if (!watch && !this.session) await this.enter();
       await this.audio.wake();
       if (this.packed?.hash !== song.hash) {
         let bytes = await shelf.zip(song.hash);
@@ -559,6 +567,7 @@ export class App {
       this.message = e.message;
       this.list = [];
       this.retry = () => this.fetchList();
+      this.phone?.rest();
       this.panel.refresh();
     }
   }
@@ -570,7 +579,8 @@ export class App {
     const half = halfJump(njs, pack.info.bpm, d.offset);
     this.height = S.height || this.readHeight() || 1.8;
     if (this.watching) this.height = 1.8;
-    this.game = new Game(chart, { njs, half, height: clamp(this.height, 1, 2.4), noFail: S.noFail || this.watching });
+    const rules = { njs, half, height: clamp(this.height, 1, 2.4), noFail: S.noFail || this.watching };
+    this.game = this.phone ? this.phone.game(chart, rules) : new Game(chart, rules);
     this.bot = this.watching ? new Bot(chart, 1.8) : null;
     this.arcs.load(chart, njs);
     this.stage.start(chart);
@@ -625,7 +635,8 @@ export class App {
     game.events.length = 0;
     this.feel(t, now, p);
 
-    this.notes.update(game.active, t);
+    // The eye of a phone sits behind the lanes, so what was missed is gone before it fills the glass.
+    this.notes.update(this.phone ? game.active.filter((o) => o.pos[2] < (o.state === 1 ? 0.35 : 0.1) || o.turn) : game.active, t);
     this.walls.update(game.walls);
     this.arcs.update(t, game.jump, this.head, game.lift, this.held);
     this.hud.frame(game, this.now);
@@ -649,7 +660,7 @@ export class App {
       if (o.kind === 'bomb' || o.sounded === game || o.state !== 1) continue;
       const left = o.t - t;
       if (left > lead || left < -0.05) continue;
-      if (S.hitTiming === 'auto' && game.sabers[o.c].speed < 3) continue;
+      if (this.phone ? !game.expects(o, t) : S.hitTiming === 'auto' && game.sabers[o.c].speed < 3) continue;
       this.hitSound(o, audio.ctxAt(o.t) - COMPRESSOR);
     }
   }
@@ -660,6 +671,7 @@ export class App {
     // Blocks that fall together share one sound.
     if (Math.abs(o.t - this.soundT) < 0.004 && !link) return;
     if (!link) this.soundT = o.t;
+    if (this.phone && !link) this.audio.sound('glass', { at, gain: 0.5, pan: clamp(o.x * 0.35, -0.5, 0.5), rate: 0.92 + Math.random() * 0.16 });
     this.audio.sound(link ? 'link' : 'cut', { at, gain: link ? 0.4 : 0.9, pan: clamp(o.x * 0.35, -0.5, 0.5), rate: 0.97 + Math.random() * 0.06 });
   }
 
@@ -686,7 +698,7 @@ export class App {
         this.debris.split(shape(), e.o, e, d, this.game.jump.njs);
         this.buzz(e.hand, 1, 170);
         audio.sound('bad', { gain: 0.9 });
-        this.hud.word({ color: 'wrong hand', direction: 'wrong way', slow: 'too slow' }[e.why], e, this.now);
+        this.hud.word({ color: this.phone ? 'wrong finger' : 'wrong hand', direction: 'wrong way', slow: 'too slow' }[e.why], e, this.now);
         break;
       case 'miss':
         this.hud.word('miss', e, this.now);
@@ -695,6 +707,9 @@ export class App {
         this.debris.burst(e.o.pos, d);
         this.buzz(e.hand, 1, 260);
         audio.sound('bomb');
+        break;
+      case 'wall':
+        if (this.phone) { audio.sound('bad', { gain: 0.5 }); this.buzz(0, 1, 170); }
         break;
       case 'fail':
         this.failAt = this.now + 1.6;
@@ -745,12 +760,14 @@ export class App {
     this.offer.hide();
     this.sabers.noRays();
     this.waiting = 1.2;
+    this.phone?.back();
   }
 
   again() {
     this.state = 'loading';
     this.clearField();
     const { pack } = this.packed;
+    this.phone?.back();
     this.begin(pack, pack.info.diffs.find((x) => x.mode === this.diff.mode && x.name === this.diff.name));
   }
 
@@ -770,6 +787,7 @@ export class App {
     this.stage.idle();
     this.panel.visible = true;
     this.watching = false;
+    this.phone?.rest();
     this.renderer.xr.setFoveation(0);
     this.show('songs');
     if (this.tab === 'saved' || !this.list.length) this.fetchList();
@@ -789,7 +807,7 @@ export class App {
       pre: T.swingN ? T.preSum / T.swingN : 0, post: T.swingN ? T.postSum / T.swingN : 0, acc: T.accN ? T.accSum / T.accN : 0,
       swingN: T.swingN, early: T.timeN ? T.early / T.timeN : 0, timeN: T.timeN,
     };
-    r.newBest = !failed && !S.noFail && record(this.song, this.diff, r);
+    r.newBest = !failed && !S.noFail && record(this.song, this.phone ? TOUCH(this.diff) : this.diff, r);
     this.result = r;
     this.state = 'results';
     this.hud.show(false);
