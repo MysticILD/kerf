@@ -27,7 +27,7 @@ button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-o
 .slab { position: fixed; box-sizing: border-box; display: flex; flex-direction: column; background: var(--stone) url(quarry/slab.webp) center / cover; transition: transform .28s cubic-bezier(.3, 0, .2, 1); }
 .phone:not(.tall) .slab { inset: 0 auto 0 0; width: max(56%, min(400px + var(--l), 66%)); padding: 12px 18px calc(10px + var(--b)) calc(20px + var(--l)); border-right: 3px solid #ece5d8; }
 .tall .slab { inset: 0 0 auto 0; height: 68%; padding: calc(12px + var(--t)) 18px 12px; border-bottom: 3px solid #ece5d8; }
-.tall .slab[data-view="ask"], .tall .slab[data-view="pause"], .tall .slab[data-view="results"] { height: auto; padding-bottom: 18px; }
+.tall .slab[data-view="home"], .tall .slab[data-view="ask"], .tall .slab[data-view="pause"], .tall .slab[data-view="results"] { height: auto; padding-bottom: 18px; }
 .phone [data-view="pause"] h1 { font-size: 64px; margin: 4px 0 8px; }
 .phone.out:not(.tall) .slab { transform: translateX(-101%); }
 .phone.out.tall .slab { transform: translateY(-101%); }
@@ -73,6 +73,9 @@ button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-o
 .say .word { display: block; margin: 8px -9px; }
 .say2 { font-size: 18px; line-height: 1.35; padding: 10px 0 16px; max-width: 34em; }
 
+.steps { margin: 0 0 6px; padding: 0 0 0 26px; font-size: 18px; line-height: 1.35; }
+.steps li { padding: 5px 0 5px 4px; }
+
 .row { display: flex; align-items: center; justify-content: space-between; min-height: 50px; font-size: 18px; }
 .row .word { margin-right: -9px; }
 .row > .word:first-child, .row > label { margin-left: -9px; }
@@ -96,4 +99,5 @@ button:focus-visible, .file:focus-within { outline: 3px solid #2f86ff; outline-o
 
 .ingame { position: fixed; z-index: 2; top: calc(6px + var(--t)); left: calc(6px + var(--l)); right: calc(6px + var(--r)); display: none; justify-content: space-between; color: #fff; pointer-events: none; }
 .playing.phone .ingame { display: flex; }
+.phone .ingame [hidden] { display: none; }
 .phone .ingame button { pointer-events: auto; padding: 12px; }
